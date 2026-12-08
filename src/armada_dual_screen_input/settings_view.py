@@ -2,11 +2,16 @@
 from .i18n import msg
 from . import steam_style as s
 from functools import lru_cache
+import math
 from .input_settings import (BOOLEANS, CHOICES, NUMBERS, settings_tabs, choice_caption,
-                             position_preview_top, row_height, marker_style_tiles,
+                             row_height, marker_style_tiles,
                              GENERAL_UPDATE_BUTTON_TOP, GENERAL_UNINSTALL_BUTTON_TOP,
                              GENERAL_ACTION_HEIGHT)
 from .marker_colors import MarkerColors
+
+_TRACK_OFF = s.color("#3d4450")
+_KNOB_OFF = s.color("#c6cbd1")
+_KNOB_ON = s.color("#ffffff")
 
 TITLES = {"mouse": msg('settings.mouse'), "position": msg('common.touch'), "keyboard": msg('settings.keyboard'),
           "general": msg("settings.general"), 'driver': msg('driver.tab')}
@@ -24,70 +29,85 @@ CHOICE_LABELS = {
 }
 
 
+def _draw_toggle(cr, x, y, w, h, value):
+    sw_w, sw_h = 74, 36
+    sw_x = x + w - sw_w - 6
+    sw_y = y + (h - sw_h) / 2
+    s.rounded(cr, sw_x, sw_y, sw_w, sw_h, sw_h / 2, s.ACCENT if value else _TRACK_OFF)
+    knob_x = (sw_x + sw_w - sw_h / 2) if value else (sw_x + sw_h / 2)
+    cr.set_source_rgb(*(_KNOB_ON if value else _KNOB_OFF))
+    cr.new_path()
+    cr.arc(knob_x, sw_y + sw_h / 2, 13, 0, math.tau)
+    cr.fill()
+
+
+def _draw_slider(cr, top, value, spec):
+    s.button(cr, 552, top + 20, 60, 48, "−")
+    s.button(cr, 1000, top + 20, 60, 48, "+")
+    ratio = max(0., min(1., (value - spec.low) / (spec.high - spec.low)))
+    tx, ty, tw = 644, top + 44, 324
+    s.rounded(cr, tx, ty - 3, tw, 6, 3, _TRACK_OFF)
+    if ratio > 0:
+        s.rounded(cr, tx, ty - 3, max(6.0, tw * ratio), 6, 3, s.ACCENT)
+    cr.set_source_rgb(*_KNOB_ON)
+    cr.new_path()
+    cr.arc(tx + tw * ratio, ty, 12, 0, math.tau)
+    cr.fill()
+    cr.set_source_rgb(*s.FG)
+    s.label(cr, spec.display(value), 1134, ty, 23, bold=True, centered=True, max_width=126)
+
+
+def _show_draft_status(draft):
+    return bool(draft.dirty or draft.error or str(draft.message) != str(msg('settings.draft')))
+
+
 def draw(cr, draft, updates=None, *, monitor_millihz=0, uninstall=None, driver=None):
     cr.set_source_rgb(*s.FG)
-    s.label(cr, msg('common.settings'), 28, 150, 34, bold=True)
-    cr.set_source_rgb(*(s.DANGER if draft.error else s.ACCENT if draft.dirty else s.MUTED))
-    s.label(cr, draft.message if draft.section == 'general' else
-            msg('driver.component_note') if draft.section == 'driver'
-            else msg('settings.instructions'), 28, 194, 22)
+    s.label(cr, msg('common.settings'), 28, 152, 34, bold=True)
+    if draft.error or draft.dirty:
+        cr.set_source_rgb(*(s.DANGER if draft.error else s.ACCENT))
+        s.label(cr, draft.message, 28, 194, 20, max_width=1180)
     for section, left, width in settings_tabs():
-        s.button(cr, left, 220, width, 60,
+        s.button(cr, left, 220, width, 56,
                  TITLES[section], draft.section == section, tab=True)
+    s.line(cr, 24, 282, 1216, 282, s.SUBTLE)
     if draft.section == 'driver':
         draw_driver(cr, draft, driver, blocked=bool((updates and updates.busy) or
                                                    (uninstall and uninstall.busy)))
         return
     for key, top in draft.rows():
-        s.rounded(cr, 24, top, 1192, row_height(key), 8, s.SURFACE)
+        rh = row_height(key)
+        s.line(cr, 28, top + rh + 4, 1212, top + rh + 4, s.SUBTLE)
         if key == 'position_marker_style':
             draw_marker_style_tiles(cr, draft, top)
             continue
         if key in CHOICES:
-            title, note = CHOICE_LABELS[key]
+            title, _ = CHOICE_LABELS[key]
             cr.set_source_rgb(*s.FG)
-            s.label(cr, title, 44, top + 12, 26)
-            cr.set_source_rgb(*s.MUTED)
-            s.label(cr, note, 44, top + 55, 21, max_width=700)
-            s.button(cr, 790, top + 12, 402, 64,
-                     choice_caption(key, draft.values[key], monitor_millihz), True)
+            s.label(cr, title, 36, top + 31, 25, bold=True, max_width=700)
+            s.button(cr, 790, top + 14, 402, 58,
+                     choice_caption(key, draft.values[key], monitor_millihz),
+                     False, chevron=True)
             continue
         spec = NUMBERS.get(key)
-        title, note = (spec.label, spec.note) if spec else TOGGLES[key]
+        title = spec.label if spec else TOGGLES[key][0]
         cr.set_source_rgb(*s.FG)
-        s.label(cr, title, 44, top + 12, 26, max_width=490)
-        cr.set_source_rgb(*s.MUTED)
-        s.label(cr, note, 44, top + 55, 21, max_width=490)
+        s.label(cr, title, 36, top + 31, 25, bold=True, max_width=490)
         value = draft.values[key]
         if key in BOOLEANS:
-            s.button(cr, 900, top + 12, 292, 64, msg('common.on') if value else msg('common.off'), value)
+            _draw_toggle(cr, 900, top + 12, 292, 64, value)
             continue
-        s.button(cr, 552, top + 20, 60, 60, "−")
-        s.button(cr, 1000, top + 20, 60, 60, "+")
-        ratio = max(0., min(1., (value - spec.low) / (spec.high - spec.low)))
-        s.line(cr, 644, top + 50, 968, top + 50, s.BORDER, 8)
-        s.line(cr, 644, top + 50, 644 + 324 * ratio, top + 50, s.ACCENT, 8)
-        s.rounded(cr, 634 + 324 * ratio, top + 35, 20, 30, 9, s.FG)
-        cr.set_source_rgb(*s.ACCENT)
-        s.label(cr, spec.display(value), 1134, top + 49, 25, centered=True, max_width=126)
+        _draw_slider(cr, top, value, spec)
     if draft.section == "general":
-        cr.set_source_rgb(*s.MUTED)
-        s.label(cr, msg("settings.general_note"), 44, 410, 21, max_width=1140)
         draw_updates(cr, draft, updates, blocked=bool((uninstall and uninstall.busy) or
                                                     (driver and driver.busy)))
         draw_uninstall(cr, draft, uninstall, updates, blocked=bool(driver and driver.busy))
-    if draft.section == "position":
-        cr.set_source_rgb(*s.MUTED)
-        top = position_preview_top(draft)
-        for text, y in ((msg('settings.touch_gesture'), top+30),
-                        (msg('settings.touch_style'), top+76)):
-            s.label(cr, text, 390, y, 21, max_width=802)
-    if draft.section != 'general':
+    if draft.section != 'general' and _show_draft_status(draft):
         cr.set_source_rgb(*(s.DANGER if draft.error else s.ACCENT if draft.dirty else s.MUTED))
-        s.label(cr, draft.message, 28, 934, 24, max_width=1180)
-    s.button(cr, 24, 996, 270, 64, msg('settings.defaults'))
-    s.button(cr, 662, 996, 250, 64, msg('settings.discard'))
-    s.button(cr, 936, 996, 280, 64, msg('settings.save'), True)
+        s.label(cr, draft.message, 28, 938, 22, max_width=1180)
+    s.button(cr, 24, 996, 270, 62, msg('settings.defaults'))
+    s.button(cr, 662, 996, 250, 62, msg('settings.discard'))
+    s.button(cr, 936, 996, 280, 62, msg('settings.save'), True, primary=True)
 
 
 @lru_cache(maxsize=16)
@@ -118,14 +138,12 @@ def marker_preview_transform(appearance, center_x, center_y, *, pressed=False):
 
 def draw_marker_style_tiles(cr, draft, top):
     cr.set_source_rgb(*s.FG)
-    s.label(cr, msg('settings.position_marker_style'), 44, top+12, 26, max_width=310)
-    cr.set_source_rgb(*s.MUTED)
-    s.label(cr, msg('settings.marker_style_pick_note'), 390, top+16, 21, max_width=802)
+    s.label(cr, msg('settings.position_marker_style'), 36, top+12, 25, bold=True, max_width=310)
     for style, left, tile_top, width, height in marker_style_tiles():
         selected = draft.values['position_marker_style'] == style
-        s.rounded(cr, left, tile_top, width, height, 8,
-                  s.KEY_LATCHED if selected else s.PANEL,
-                  border=s.ACCENT if selected else s.BORDER, border_width=2 if selected else 1)
+        s.rounded(cr, left, tile_top, width, height, 4,
+                  s.SURFACE_ALT if selected else s.SURFACE,
+                  border=s.FG if selected else s.SUBTLE, border_width=2 if selected else 1)
         if selected:
             s.line(cr, left+16, tile_top+height-5, left+width-16, tile_top+height-5, s.ACCENT, 3)
         appearance = _preview_appearance(style, draft.values['marker_idle_color'],
@@ -158,40 +176,38 @@ def draw_marker_style_tiles(cr, draft, top):
 
 
 def draw_updates(cr, draft, updates, *, blocked=False):
-    s.rounded(cr, 24, 432, 1192, 214, 8, s.SURFACE)
+    s.rounded(cr, 24, 416, 1192, 230, 4, s.SURFACE)
     cr.set_source_rgb(*s.FG)
-    s.label(cr, msg('settings.updates'), 44, 448, 24, bold=True)
+    s.label(cr, msg('settings.updates'), 44, 438, 24, bold=True)
     cr.set_source_rgb(*s.MUTED)
     current = updates.current if updates else msg('common.unknown')
     latest = updates.latest.tag if updates and updates.latest else msg('update.not_checked')
-    s.label(cr, msg('update.current_version', current=current), 44, 480, 22, max_width=550)
-    s.label(cr, msg('update.latest_version', latest=latest), 620, 480, 22, max_width=550)
-    s.label(cr, msg('update.source'), 44, 508, 18, max_width=1120)
+    s.label(cr, msg('update.current_version', current=current), 44, 476, 21, max_width=550)
+    cr.set_source_rgb(*(s.ACCENT if updates and updates.available else s.MUTED))
+    s.label(cr, msg('update.latest_version', latest=latest), 620, 476, 21,
+            bold=bool(updates and updates.available), max_width=550)
     message = updates.message if updates else msg('update.unavailable')
-    cr.set_source_rgb(*(s.DANGER if updates and updates.phase == 'error' else s.ACCENT))
-    s.label(cr, message, 44, 534, 20, max_width=1120)
-    cr.set_source_rgb(*s.MUTED)
-    if draft.dirty:
-        note = msg('update.unsaved')
-    elif updates and not updates.managed:
-        note = msg('update.source_only')
-    elif updates and updates.confirming:
-        note = msg('update.confirm_note')
-    else:
-        note = msg('update.manual_note')
-    s.label(cr, note, 44, 560, 18, max_width=1140)
+    cr.set_source_rgb(*(s.DANGER if updates and updates.phase == 'error' else s.FG))
+    s.label(cr, message, 44, 514, 20, max_width=1120)
+    note = (msg('update.unsaved') if draft.dirty else
+            msg('update.source_only') if updates and not updates.managed else
+            msg('update.confirm_note') if updates and updates.confirming else None)
+    if note is not None:
+        cr.set_source_rgb(*s.MUTED)
+        s.label(cr, note, 44, 548, 18, max_width=1140)
     can_check = bool(updates and not updates.busy and not blocked)
     can_install = bool(updates and updates.available and not draft.dirty and not blocked)
     s.button(cr, 44, GENERAL_UPDATE_BUTTON_TOP, 520, GENERAL_ACTION_HEIGHT,
              msg('common.cancel') if updates and updates.confirming else
-             msg('update.check') if can_check else msg('update.busy'), can_check)
+             msg('update.check') if can_check else msg('update.busy'), False)
     caption = (msg('update.confirm') if updates and updates.confirming else msg('update.to', tag=updates.latest.tag)
                if updates and updates.latest and can_install else msg('common.update'))
-    s.button(cr, 620, GENERAL_UPDATE_BUTTON_TOP, 572, GENERAL_ACTION_HEIGHT, caption, can_install)
+    s.button(cr, 620, GENERAL_UPDATE_BUTTON_TOP, 572, GENERAL_ACTION_HEIGHT,
+             caption, can_install, primary=True)
 
 
 def draw_uninstall(cr, draft, uninstall, updates=None, *, blocked=False):
-    s.rounded(cr, 24, 658, 1192, 216, 8, s.SURFACE)
+    s.rounded(cr, 24, 658, 1192, 202, 4, s.SURFACE)
     confirming = bool(uninstall and uninstall.confirming)
     busy = bool(uninstall and uninstall.busy)
     managed = bool(uninstall and uninstall.managed)
@@ -199,50 +215,48 @@ def draw_uninstall(cr, draft, uninstall, updates=None, *, blocked=False):
     enabled = managed and not busy and not blocked and uninstall.phase != 'success'
     cr.set_source_rgb(*s.DANGER)
     s.label(cr, msg('uninstall.confirm_title' if confirming else 'uninstall.title'),
-            44, 674, 24, bold=True, max_width=1120)
+            44, 678, 24, bold=True, max_width=1120)
     cr.set_source_rgb(*s.MUTED)
-    s.label(cr, msg('uninstall.scope'), 44, 706, 20, max_width=1120)
-    s.label(cr, msg('uninstall.keep'), 44, 732, 20, max_width=1120)
+    s.label(cr, msg('uninstall.keep'), 44, 714, 20, max_width=1120)
     message = (msg('uninstall.managed_only') if not managed else
                msg('uninstall.unsaved') if draft.dirty else
                msg('uninstall.update_busy') if updates and updates.busy else uninstall.message)
     cr.set_source_rgb(*(s.DANGER if uninstall and uninstall.phase == 'error' else s.MUTED))
-    s.label(cr, message, 44, 758, 20, max_width=1120)
+    s.label(cr, message, 44, 748, 20, max_width=1120)
     if confirming:
         s.button(cr, 44, GENERAL_UNINSTALL_BUTTON_TOP, 520, GENERAL_ACTION_HEIGHT, msg('common.cancel'))
         s.button(cr, 620, GENERAL_UNINSTALL_BUTTON_TOP, 572, GENERAL_ACTION_HEIGHT, msg('uninstall.confirm'), enabled, danger=True)
     else:
         s.button(cr, 44, GENERAL_UNINSTALL_BUTTON_TOP, 520, GENERAL_ACTION_HEIGHT, msg('update.busy') if busy else msg('uninstall.title'),
-                 enabled, danger=True)
-    cr.set_source_rgb(*s.MUTED)
-    s.label(cr, msg('uninstall.record'), 44, 850, 18, max_width=1120)
+                 False, danger=True)
 
 
 def draw_driver(cr, draft, driver, *, blocked=False):
-    s.rounded(cr, 24, 310, 1192, 405, 8, s.SURFACE)
+    s.rounded(cr, 24, 310, 1192, 380, 4, s.SURFACE)
     cr.set_source_rgb(*s.FG)
     s.label(cr, msg('driver.title'), 44, 342, 30, bold=True, max_width=1120)
     info = driver.info if driver else {'kernel': '', 'active': False}
     message = driver.message if driver else msg('driver.not_checked')
     cr.set_source_rgb(*s.ACCENT)
-    s.label(cr, message, 44, 404, 26, max_width=1120)
+    s.label(cr, message, 44, 404, 25, max_width=1120)
     cr.set_source_rgb(*s.MUTED)
-    for text,y in ((msg('driver.kernel', value=info.get('kernel') or msg('common.unknown')), 460),
-                   (msg('driver.scope'), 512), (msg('driver.lifetime'), 557),
-                   (msg('driver.authentication'), 602), (msg('driver.caution'), 647)):
-        s.label(cr, text, 44, y, 23, max_width=1120)
+    for text, y in ((msg('driver.kernel', value=info.get('kernel') or msg('common.unknown')), 468),
+                    (msg('driver.lifetime'), 522),
+                    (msg('driver.caution'), 576)):
+        s.label(cr, text, 44, y, 22, max_width=1120)
     blocked = blocked or draft.dirty
     confirming = driver.confirming if driver else None
-    cr.set_source_rgb(*s.MUTED)
-    s.label(cr, msg('driver.unsaved') if draft.dirty else msg('driver.confirm_note')
-            if confirming else msg('driver.component_note'), 44, 724, 22, max_width=1140)
+    if draft.dirty or confirming:
+        cr.set_source_rgb(*(s.ACCENT if draft.dirty else s.MUTED))
+        s.label(cr, msg('driver.unsaved') if draft.dirty else msg('driver.confirm_note'),
+                44, 718, 21, max_width=1140)
     if confirming:
         s.button(cr, 44, 760, 520, 76, msg('common.cancel'))
         s.button(cr, 620, 760, 572, 76, msg('driver.confirm_apply' if confirming == 'apply'
             else 'driver.confirm_revert'), bool(driver and driver.can(confirming) and not blocked), danger=True)
     else:
         s.button(cr, 44, 760, 520, 76, msg('driver.enable'),
-                 bool(driver and driver.can('apply') and not blocked))
+                 bool(driver and driver.can('apply') and not blocked), primary=True)
         s.button(cr, 620, 760, 572, 76, msg('driver.revert'),
                  bool(driver and driver.can('revert') and not blocked))
-    s.button(cr, 44, 850, 520, 64, msg('driver.refresh'), bool(driver and not driver.busy))
+    s.button(cr, 44, 850, 520, 64, msg('driver.refresh'), False)

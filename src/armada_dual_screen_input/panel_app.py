@@ -1124,35 +1124,15 @@ class PanelApp(upstream.ThorApp):
         cr.rectangle(0, upstream.HEADER_HEIGHT, SCREEN_WIDTH,
                      SCREEN_HEIGHT-upstream.HEADER_HEIGHT)
         cr.fill()
-        steam_style.rounded(cr, 20, 168, 1200, 882, 12,
-                            steam_style.SURFACE, steam_style.BORDER)
         cr.set_source_rgb(*(steam_style.GOOD if position.armed else steam_style.MUTED))
+        cr.new_path()
+        cr.arc(28, 148, 4.5, 0, 6.283185307179586)
+        cr.fill()
         message = (msg('touch.select') if getattr(self, '_touch_menu_open', False)
                    else position.message)
-        steam_style.label(cr, message, 20, 150, 24, max_width=1200)
-        if position.touch_mode == 'direct':
-            cr.set_source_rgb(*steam_style.ACCENT)
-            steam_style.label(cr, msg('touch.direct'), 620, 370, 40, centered=True)
-            cr.set_source_rgb(*steam_style.FG)
-            for text, y in ((msg('touch.absolute'), 490),
-                            (msg('touch.multiple'), 570),
-                            (msg('touch.rings'), 650)):
-                steam_style.label(cr, text, 620, y, 30, centered=True, max_width=1120)
-            cr.set_source_rgb(*steam_style.MUTED)
-            steam_style.label(cr, msg('touch.direct_note'),
-                              620, 940, 24, centered=True, max_width=1120)
-            return
-        cr.set_source_rgb(*steam_style.ACCENT)
-        steam_style.label(cr, msg('touch.upper_only'), 620, 370, 40, centered=True)
-        cr.set_source_rgb(*steam_style.FG)
-        for text, y in ((msg('touch.move'), 490),
-                        (msg('touch.press'), 570),
-                        (msg('touch.drag'), 650),
-                        (msg('touch.release'), 730)):
-            steam_style.label(cr, text, 620, y, 30, centered=True, max_width=1120)
-        cr.set_source_rgb(*steam_style.MUTED)
-        steam_style.label(cr, msg('touch.no_capture'),
-                          620, 940, 25, centered=True, max_width=1120)
+        steam_style.label(cr, message, 42, 138, 21, bold=position.armed, max_width=1178)
+        steam_style.rounded(cr, 16, 168, 1208, 892, 4, steam_style.SURFACE)
+        steam_style.draw_touch_diagram(cr, 620, 614, position.touch_mode)
 
     def _touch_selector_down(self, tid, x, y):
         if self.mode != 'position':

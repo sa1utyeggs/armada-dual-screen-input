@@ -1,4 +1,4 @@
-"""Steam-inspired keycaps drawn inside the existing keyboard hit rectangles.
+"""Steam Deck OSK matte keycaps drawn inside the existing keyboard hit rectangles.
 
 This module is deliberately presentation-only: the layout, keycodes, modifier
 state, and touch handling remain owned by the panel's existing input code.
@@ -9,9 +9,11 @@ from math import pi
 
 from . import steam_style as style
 from .paint_damage import clip_regions, intersects
-_SHADOW = (0.055, 0.065, 0.083)
-_RADIUS = 6.0
+_RADIUS = 4.0
+_ENTER_CODE = 28
+_SPACE_CODE = 57
 _MODIFIER_CODES = {1, 14, 15, 28, 29, 42, 54, 56, 103, 105, 106, 108, 125}
+_MOD_FG = style.color("#c5ccd6")
 
 
 def _source(cr, color) -> None:
@@ -96,25 +98,33 @@ def _icon(cr, key, cx: float, cy: float, caps_lock: bool) -> bool:
     return True
 
 
-def _labels(cr, key, shift_on: bool, pressed: bool, caps_lock: bool) -> None:
+def _labels(cr, key, shift_on: bool, pressed: bool, caps_lock: bool,
+            *, modifier: bool = False, latched: bool = False) -> None:
     cx = key.x + key.w / 2.0
-    cy = key.y + (key.h - 2.0) / 2.0
-    _source(cr, style.FG)
+    cy = key.y + key.h / 2.0
+    fg = (style.FG_INVERT if pressed else style.FG if key.code == _ENTER_CODE or latched
+          else _MOD_FG if modifier else style.FG)
+    _source(cr, fg)
     if _icon(cr, key, cx, cy, caps_lock):
+        return
+    if key.code == _SPACE_CODE:
+        bar_w = min(60.0, key.w * 0.22)
+        style.rounded(cr, cx - bar_w / 2.0, cy + 2.0, bar_w, 3.5, 1.5,
+                      style.FG_INVERT if pressed else style.MUTED)
         return
 
     if key.has_sub_symbol:
         main, secondary = (key.shift_label, key.label) if shift_on else (key.label, key.shift_label)
-        size = min(36.0, key.h * 0.35, key.w * 0.49)
-        style.label(cr, main, cx, cy, size, max_width=key.w - 14.0, centered=True)
-        _source(cr, style.FG if pressed else style.MUTED)
+        size = min(35.0, key.h * 0.35, key.w * 0.49)
+        style.label(cr, main, cx, cy, size, bold=pressed, max_width=key.w - 14.0, centered=True)
+        _source(cr, style.FG_INVERT if pressed else style.MUTED)
         style.label(cr, secondary, key.x + key.w - 14.0, key.y + 18.0,
                     min(17.0, key.h * 0.19), max_width=key.w * 0.3, centered=True)
         return
 
     text = key.shift_label if shift_on and key.is_letter else key.label
-    size = min(36.0, key.h * 0.35, key.w * 0.49) if len(text) == 1 else min(24.0, key.h * 0.28)
-    style.label(cr, text, cx, cy, size, max_width=key.w - 14.0, centered=True)
+    size = min(35.0, key.h * 0.35, key.w * 0.49) if len(text) == 1 else min(23.0, key.h * 0.27)
+    style.label(cr, text, cx, cy, size, bold=pressed, max_width=key.w - 14.0, centered=True)
 
 
 def draw_keyboard(app, cr) -> None:
@@ -136,18 +146,15 @@ def draw_keyboard(app, cr) -> None:
                 latched = getattr(getattr(app, "languages", None), "language", "en_US") == "zh_CN"
             modifier = key.is_modifier or key.code in _MODIFIER_CODES
             fill = (style.KEY_PRESSED if pressed else style.KEY_LATCHED if latched
+                    else style.ACCENT if key.code == _ENTER_CODE
                     else style.KEY_MOD if modifier else style.KEY)
 
-            # The shallow shadow and cap both stay inside the input rectangle.
-            x, y, w, h = key.x + 0.7, key.y + 0.6, key.w - 1.4, key.h - 1.2
-            style.rounded(cr, x, y + 2.0, w, h - 2.0, _RADIUS, _SHADOW)
-            style.rounded(cr, x, y, w, h - 2.0, _RADIUS, fill,
-                          border=style.ACCENT if pressed else style.BORDER, border_width=0.8)
-            _labels(cr, key, shift_on, pressed, caps_lock)
+            x, y, w, h = key.x + 0.6, key.y + 0.6, key.w - 1.2, key.h - 1.2
+            style.rounded(cr, x, y, w, h, _RADIUS, fill)
+            _labels(cr, key, shift_on, pressed, caps_lock, modifier=modifier, latched=latched)
 
             if latched:
-                _source(cr, style.FG if pressed else style.ACCENT)
-                cr.new_path()
-                cr.arc(key.x + key.w - 11.0, key.y + key.h - 12.0, 2.6, 0, 2.0 * pi)
-                cr.fill()
+                bar_w = min(24.0, w * 0.4)
+                style.rounded(cr, x + (w - bar_w) / 2.0, y + h - 7.0, bar_w, 3.0, 1.5,
+                              style.FG_INVERT if pressed else style.ACCENT)
     cr.restore()

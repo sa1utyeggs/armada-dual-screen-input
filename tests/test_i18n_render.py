@@ -150,22 +150,14 @@ class BilingualRenderTests(unittest.TestCase):
                 self.assertNotIn(str(msg('settings.marker_preview')), texts)
                 for caption in CHOICES['position_marker_style'].values():
                     self.assertNotIn(str(caption), texts)
-                self.assertIn(str(msg('settings.marker_style_pick_note')), texts)
+                self.assertNotIn(str(msg('settings.marker_style_pick_note')), texts)
                 for _, left, card_top, width, height in marker_style_tiles():
                     self.assertTrue(any(call.args[1:5] == (left, card_top, width, height)
                                         for call in rounded.call_args_list))
-                note = next(call for call in calls if str(call.args[1]) == str(msg('settings.marker_style_pick_note')))
-                layout = text_render.make_layout(cr, str(note.args[1]), note.args[4],
-                                                 max_width=note.kwargs.get('max_width'))
-                ink, logical = layout.get_pixel_extents()
-                self.assertLessEqual(note.args[3]+max(ink.height, logical.height),
-                                     min(tile[2] for tile in marker_style_tiles()))
                 top = position_preview_top(draft)
                 self.assertGreater(top, max(y+88 for _, y in draft.rows()))
                 for key in ('settings.touch_gesture', 'settings.touch_style'):
-                    draw = next(call for call in calls if str(call.args[1]) == str(msg(key)))
-                    self.assertGreaterEqual(draw.args[3], top)
-                    self.assertLess(draw.args[3]+draw.args[4], 934)
+                    self.assertNotIn(str(msg(key)), texts)
 
     def test_marker_preview_is_cached_and_asset_failure_keeps_settings_usable(self):
         draft = SettingsDraft({'position_marker_style': 'glove'})
