@@ -2,6 +2,13 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 # Changelog
 
+## 0.1.9 · 2026-12-09
+
+- Redesign the lower-screen panel in SteamOS 3 Gaming Mode matte cool-graphite style (`#0e141b` / `#171a21` / `#1b1f26` / `#3d4450`), with 3–4px crisp corners, hairline dividers, white focus highlights and disciplined Steam Blue (`#1a9fff`) accents, while preserving all existing touch hit rectangles.
+- Update the virtual keyboard to flat matte Steam Deck OSK keycaps, a Steam Blue Enter key, a minimal spacebar indicator, inverted white press feedback and clean bottom latch bars.
+- Replace cluttered small helper text and boxed rows across Touchpad, Touchscreen, Settings and the status bar with monochrome vector icons (collapse, close, battery, speaker, brightness), pill toggles, slim circular-thumb sliders and zero-text Touchpad/Touchscreen diagrams, folding the touchscreen status line into the top-left of the pad surface.
+- Validate on Mac with 732 Python checks (603 passed, 129 Linux GTK/Cairo checks skipped) and 15 Node checks; tested on AYN Thor after offline bundle installation.
+
 ## 0.1.8 · 2026-11-25
 
 - Remove kernel release/config/build-fingerprint gates from the optional Thor touch-fix preparation, command-line tool and Settings readiness check, allowing users to attempt manual activation after system updates. Retain device/architecture, payload integrity, administrator authentication and stock recovery checks; normal kernel module loading may still reject an incompatible module. Existing root-owned components require a separate helper update. New-kernel device behavior remains unverified.
