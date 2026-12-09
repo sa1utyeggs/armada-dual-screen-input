@@ -1124,15 +1124,16 @@ class PanelApp(upstream.ThorApp):
         cr.rectangle(0, upstream.HEADER_HEIGHT, SCREEN_WIDTH,
                      SCREEN_HEIGHT-upstream.HEADER_HEIGHT)
         cr.fill()
+        steam_style.rounded(cr, 16, 140, 1208, 924, 4, steam_style.SURFACE)
+        steam_style.draw_touch_diagram(cr, 620, 602, position.touch_mode)
         cr.set_source_rgb(*(steam_style.GOOD if position.armed else steam_style.MUTED))
         cr.new_path()
-        cr.arc(28, 148, 4.5, 0, 6.283185307179586)
+        cr.arc(40, 170, 4.5, 0, 6.283185307179586)
         cr.fill()
         message = (msg('touch.select') if getattr(self, '_touch_menu_open', False)
                    else position.message)
-        steam_style.label(cr, message, 42, 138, 21, bold=position.armed, max_width=1178)
-        steam_style.rounded(cr, 16, 168, 1208, 892, 4, steam_style.SURFACE)
-        steam_style.draw_touch_diagram(cr, 620, 614, position.touch_mode)
+        cr.set_source_rgb(*steam_style.MUTED)
+        steam_style.label(cr, message, 54, 160, 19, max_width=1140)
 
     def _touch_selector_down(self, tid, x, y):
         if self.mode != 'position':
