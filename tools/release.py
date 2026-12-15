@@ -18,7 +18,7 @@ ROOT_FILES = ('VERSION', 'README.md', 'README.en.md', 'README.zh-CN.md', 'CHANGE
 TREES = ('src', 'vendor', 'assets', 'packaging')
 MARKER_ASSETS = frozenset(('markers/glove/idle.png', 'markers/glove/pressed.png',
                            'markers/pixel_hand/idle.png', 'markers/pixel_hand/pressed.png'))
-TOOLS = ('manage.py', 'release.py', 'run.py', 'update.py', 'uninstall.py', 'desktop_cache.py', 'driver.py')
+TOOLS = ('manage.py', 'release.py', 'run.py', 'update.py', 'uninstall.py', 'desktop_cache.py', 'driver.py', 'install_pinyin.py')
 DOC_GUIDES = ('README.md', 'installation.md', 'usage.md', 'compatibility.md', 'development.md',
               'history.md', 'multilingual-keyboard.md', 'i18n.md', 'keyboard-latency.md',
               'native-touch-routing.md', 'position-touch.md', 'trackpad-recovery.md',

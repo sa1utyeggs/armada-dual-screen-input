@@ -6,7 +6,8 @@ import math
 from .input_settings import (BOOLEANS, CHOICES, NUMBERS, settings_tabs, choice_caption,
                              row_height, marker_style_tiles,
                              GENERAL_UPDATE_BUTTON_TOP, GENERAL_UNINSTALL_BUTTON_TOP,
-                             GENERAL_ACTION_HEIGHT)
+                             GENERAL_ACTION_HEIGHT, KEYBOARD_PINYIN_TOP,
+                             KEYBOARD_PINYIN_BUTTON_TOP, KEYBOARD_PINYIN_BUTTON_HEIGHT)
 from .marker_colors import MarkerColors
 
 _TRACK_OFF = s.color("#3d4450")
@@ -61,7 +62,7 @@ def _show_draft_status(draft):
     return bool(draft.dirty or draft.error or str(draft.message) != str(msg('settings.draft')))
 
 
-def draw(cr, draft, updates=None, *, monitor_millihz=0, uninstall=None, driver=None):
+def draw(cr, draft, updates=None, *, monitor_millihz=0, uninstall=None, driver=None, pinyin=None):
     cr.set_source_rgb(*s.FG)
     s.label(cr, msg('common.settings'), 28, 152, 34, bold=True)
     if draft.error or draft.dirty:
@@ -98,6 +99,8 @@ def draw(cr, draft, updates=None, *, monitor_millihz=0, uninstall=None, driver=N
             _draw_toggle(cr, 900, top + 12, 292, 64, value)
             continue
         _draw_slider(cr, top, value, spec)
+    if draft.section == "keyboard":
+        draw_pinyin(cr, pinyin)
     if draft.section == "general":
         draw_updates(cr, draft, updates, blocked=bool((uninstall and uninstall.busy) or
                                                     (driver and driver.busy)))
@@ -173,6 +176,22 @@ def draw_marker_style_tiles(cr, draft, top):
             cr.set_source_rgb(*s.MUTED)
             s.label(cr, msg('settings.marker_preview_unavailable'), left+width/2,
                     tile_top+height/2, 20, centered=True, max_width=width-32)
+
+
+def draw_pinyin(cr, pinyin):
+    top = KEYBOARD_PINYIN_TOP
+    s.line(cr, 28, top + 92, 1212, top + 92, s.SUBTLE)
+    cr.set_source_rgb(*s.FG)
+    s.label(cr, msg('pinyin.title'), 36, top + 16, 25, bold=True, max_width=490)
+    installed = bool(pinyin and pinyin.installed)
+    busy = bool(pinyin and pinyin.busy)
+    error = bool(pinyin and pinyin.phase == 'error')
+    status = pinyin.message if pinyin else msg('pinyin.missing')
+    cr.set_source_rgb(*(s.DANGER if error else s.GOOD if installed else s.MUTED))
+    s.label(cr, status, 36, top + 54, 19, max_width=490)
+    caption = msg('pinyin.busy' if busy else 'pinyin.reinstall' if installed else 'pinyin.download')
+    s.button(cr, 790, KEYBOARD_PINYIN_BUTTON_TOP, 402, KEYBOARD_PINYIN_BUTTON_HEIGHT,
+             caption, not installed and not busy, primary=not installed)
 
 
 def draw_updates(cr, draft, updates, *, blocked=False):

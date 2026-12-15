@@ -289,6 +289,15 @@ ZH_CN = {
     'uninstall.no_sudo': '请在 Linux 中以普通用户卸载，不要使用 sudo。',
     'uninstall.failed': '卸载失败：{detail}',
     'uninstall.record': '结果记录：~/.local/state/thor-panel/uninstall.json（遵守 XDG_STATE_HOME）',
+    'pinyin.title': '中文拼音库',
+    'pinyin.ready': '已安装',
+    'pinyin.missing': '未安装',
+    'pinyin.downloading': '正在下载…',
+    'pinyin.installed': '安装完成',
+    'pinyin.failed': '下载失败',
+    'pinyin.download': '下载拼音库',
+    'pinyin.reinstall': '重新下载',
+    'pinyin.busy': '下载中…',
 }
 
 EN_US = {
@@ -580,4 +589,13 @@ EN_US = {
     'uninstall.no_sudo': 'Uninstall on Linux as your regular user, without sudo.',
     'uninstall.failed': 'Uninstall failed: {detail}',
     'uninstall.record': 'Result: ~/.local/state/thor-panel/uninstall.json (respects XDG_STATE_HOME)',
+    'pinyin.title': 'Chinese pinyin library',
+    'pinyin.ready': 'Installed',
+    'pinyin.missing': 'Not installed',
+    'pinyin.downloading': 'Downloading…',
+    'pinyin.installed': 'Installed',
+    'pinyin.failed': 'Download failed',
+    'pinyin.download': 'Download',
+    'pinyin.reinstall': 'Reinstall',
+    'pinyin.busy': 'Downloading…',
 }

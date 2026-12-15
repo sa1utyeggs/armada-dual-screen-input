@@ -28,9 +28,13 @@ Super 键。保留原有键鼠分屏布局，不提供放大键盘功能。
 
 1. `keyboard_xkb.py` 用系统 libxkbcommon 创建私有布局状态，不修改实体键盘
    或系统的布局。当前面板先开放英文 US 和中文拼音。
-2. `pinyin_engine.py` 在独立 worker 中调用系统 libpinyin 与词库。
+2. `pinyin_engine.py` 在独立 worker 中调用系统 libpinyin 与词库；若当前系统镜像未预装 libpinyin，则回退查找用户目录 `~/.local/share/thor-panel/libpinyin/`。
    不加载现有用户词库，不训练或保存个人词频；工作文件位于临时目录，
-   worker 正常退出时删除。库和词库均不随本项目重新分发。
+   worker 正常退出时删除。库和词库均不随本项目重新分发。若在未预装 `libpinyin` 的 ArmadaOS 版本上遇到“中文后端不可用”，无需 `sudo` 或重启，运行一次以下命令即可在用户目录补齐：
+
+   ```bash
+   python3 -B ~/.local/share/thor-panel/current/tools/install_pinyin.py
+   ```
 3. `keyboard_composition.py` 串行处理输入、候选选择和提交，候选携带版本号，
    防止快速打字后点到旧候选。上屏输入目标变化时取消组合。
 4. `gamescope_text.py` 是单独隔离的 **私有协议适配器**。只连接经同用户

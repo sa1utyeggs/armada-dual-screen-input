@@ -2,6 +2,13 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 # Changelog
 
+## 0.1.10 · 2026-12-15
+
+- Support loading user-local `libpinyin` and its dictionary from `~/.local/share/thor-panel/libpinyin/` (with `RTLD_GLOBAL` preload of `libkyotocabinet.so*`) when the OS image omits system `libpinyin`, such as Armada `20261109.dfed5d6`.
+- Add `tools/install_pinyin.py` and a **Settings → Keyboard → Chinese pinyin library** download/reinstall button so users can install `libpinyin` into their user data directory without `sudo` or rebooting.
+- Balance the virtual QWERTY keyboard key widths across all five rows (`14.8u` per row) to restore standard diagonal stagger (`1 → q → a → z`), center the English letter block, and widen the Space key (`6.25u`).
+- Validate on Mac with 734 Python checks (605 passed, 129 Linux GTK/Cairo checks skipped) and 15 Node checks; tested on AYN Thor with offline installation, user-local `libpinyin` lookup, and QWERTY typing.
+
 ## 0.1.9 · 2026-12-09
 
 - Redesign the lower-screen panel in SteamOS 3 Gaming Mode matte cool-graphite style (`#0e141b` / `#171a21` / `#1b1f26` / `#3d4450`), with 3–4px crisp corners, hairline dividers, white focus highlights and disciplined Steam Blue (`#1a9fff`) accents, while preserving all existing touch hit rectangles.

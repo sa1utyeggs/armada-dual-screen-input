@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.1.10 · 2026-12-15
+
+- 支持在系统未预装 `libpinyin` 的镜像（如 Armada `20261109.dfed5d6`）上，从用户目录 `~/.local/share/thor-panel/libpinyin/` 回退加载 `libpinyin` 与词库（并通过 `RTLD_GLOBAL` 预加载同目录 `libkyotocabinet.so*`）。
+- 新增 `tools/install_pinyin.py` 并在 **设置 → 键盘** 加入「中文拼音库」下载/重新下载按钮，无需 `sudo` 或重启即可在用户目录补齐拼音后端。
+- 优化虚拟键盘 5 行键位比例（统一按 `14.8u` 对齐），恢复标准 QWERTY 对角错位（`1 → q → a → z`），让英文字母区居中并加宽空格键（`6.25u`）。
+- Mac 上通过 734 项 Python 检查（605 项通过，129 项 Linux GTK/Cairo 检查跳过）与 15 项 Node 检查；已在 AYN Thor 上完成离线包安装、用户目录拼音出词与键盘排版实机验证。
+
 ## 0.1.9 · 2026-12-09
 
 - 按 SteamOS 3 Gaming Mode 哑光冷灰石墨风格重绘下屏面板（`#0e141b` / `#171a21` / `#1b1f26` / `#3d4450`），采用 3–4px 利落小圆角、极细分割线、纯白实心焦点与克制的 Steam 蓝（`#1a9fff`）点缀，完整保留原有触控热区坐标。

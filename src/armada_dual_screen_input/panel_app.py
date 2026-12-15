@@ -71,6 +71,7 @@ from . import settings_view
 from .update_controller import UpdateController
 from .uninstall_controller import UninstallController
 from .driver_controller import DriverController
+from .pinyin_controller import PinyinController
 
 # Isolate our settings/socket names from a separately installed Ratatoskr.
 upstream.CONFIG_PATH = str(Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "thor-panel/config.json")
@@ -97,6 +98,7 @@ class PanelApp(upstream.ThorApp):
         self.updates = None
         self.uninstall = None
         self.driver = None
+        self.pinyin = None
         self._updates_timer = None
         self.languages = None
         self._language_consumed = set()
@@ -186,6 +188,9 @@ class PanelApp(upstream.ThorApp):
                                              changed=self._updates_changed)
         self.driver = DriverController(BASE.parent.parent, dispatch=GLib.idle_add,
                                        changed=self._updates_changed)
+        self.pinyin = PinyinController(BASE.parent.parent, dispatch=GLib.idle_add,
+                                       changed=self._updates_changed)
+        self._apply_ergonomic_key_widths()
         self.update_mode_bounds()
         Gdk.Display.get_default().connect("monitor-removed", self._on_monitor_removed)
         Gdk.Display.get_default().get_default_screen().connect("monitors-changed", self._on_monitors_changed)
@@ -385,6 +390,32 @@ class PanelApp(upstream.ThorApp):
             consumed.add(code)
             return
         self.bridge.key(code, down)
+
+    def _apply_ergonomic_key_widths(self) -> None:
+        # Align standard QWERTY diagonal stagger (1 -> q -> a -> z) and keep
+        # typing rows centered instead of crowding the left edge.
+        widths = {
+            14: 1.8,   # Bksp
+            15: 1.5,   # Tab
+            43: 1.3,   # Backslash
+            1: 1.8,    # Esc
+            28: 2.0,   # Enter
+            42: 2.25,  # Left Shift
+            54: 2.55,  # Right Shift
+            29: 1.25,  # Ctrl
+            56: 1.25,  # Alt
+            125: 1.25, # Language / Meta
+            57: 6.25,  # Space
+            105: 1.2, 103: 1.2, 108: 1.2, 106: 1.2,  # Arrow keys
+        }
+        for row in self.kb_layout.rows:
+            for key in row:
+                if key.code in widths:
+                    key.rel_width = widths[key.code]
+
+    def update_mode_bounds(self) -> None:
+        self._apply_ergonomic_key_widths()
+        super().update_mode_bounds()
 
     def _install_language_key(self):
         for row in self.kb_layout.rows:
@@ -799,6 +830,7 @@ class PanelApp(upstream.ThorApp):
         uninstall = getattr(self, "uninstall", None)
         updates = getattr(self, "updates", None)
         driver = getattr(self, 'driver', None)
+        pinyin = getattr(self, 'pinyin', None)
         if driver and driver.busy and action in ('update_left', 'install_update',
                                                  'uninstall_left', 'uninstall_confirm'):
             return
@@ -824,6 +856,11 @@ class PanelApp(upstream.ThorApp):
                     self._watch_updates()
             if key == 'driver' and driver:
                 driver.refresh()
+            if key == 'keyboard' and pinyin:
+                pinyin.refresh()
+        elif action == 'pinyin_install':
+            if pinyin and not (updates and updates.busy) and not (uninstall and uninstall.busy):
+                pinyin.install()
         elif action == 'driver_refresh':
             if driver:
                 driver.refresh()
@@ -887,8 +924,12 @@ class PanelApp(upstream.ThorApp):
         self.drawing_area.queue_draw()
 
     def _updates_changed(self):
+        pinyin = getattr(self, 'pinyin', None)
+        if (pinyin and pinyin.installed and getattr(self, 'languages', None) is not None
+                and self.languages.language == 'zh_CN' and not self.languages.ready):
+            self.languages.set_language('zh_CN')
         if (not getattr(self, '_cleaned', False) and self.mode == 'preferences'
-                and self.preferences and self.preferences.section in ('general', 'driver')):
+                and self.preferences and self.preferences.section in ('general', 'driver', 'keyboard')):
             self.drawing_area.queue_draw()
 
     def _watch_updates(self):
@@ -1082,7 +1123,8 @@ class PanelApp(upstream.ThorApp):
                 settings_view.draw(cr, self.preferences, getattr(self, 'updates', None),
                                    monitor_millihz=getattr(self.position, 'monitor_millihz', 0),
                                    uninstall=getattr(self, 'uninstall', None),
-                                   driver=getattr(self, 'driver', None))
+                                   driver=getattr(self, 'driver', None),
+                                   pinyin=getattr(self, 'pinyin', None))
             cr.restore()
             return True
         if self.mode == "position":
@@ -1173,6 +1215,8 @@ class PanelApp(upstream.ThorApp):
             self.uninstall.close()
         if getattr(self, 'driver', None):
             self.driver.close()
+        if getattr(self, 'pinyin', None):
+            self.pinyin.close()
         if getattr(self, '_updates_timer', None):
             GLib.source_remove(self._updates_timer)
             self._updates_timer = None

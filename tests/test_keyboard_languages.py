@@ -123,6 +123,59 @@ class KeyboardLanguageTests(unittest.TestCase):
         self.state.reset()
         self.assertFalse(visible(self.state))
 
+    def test_user_pinyin_dir_fallback_loads_local_lib_and_dictionary(self):
+        import ctypes as c
+        from pathlib import Path
+        import tempfile
+        from unittest.mock import MagicMock, patch
+        from armada_dual_screen_input.pinyin_engine import PinyinEngine, PinyinUnavailable
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch("ctypes.util.find_library", return_value=None):
+                with self.assertRaises(PinyinUnavailable):
+                    PinyinEngine(user_dirs=[root])
+                (root / "libpinyin.so.15").write_bytes(b"")
+                (root / "libkyotocabinet.so.16").write_bytes(b"")
+                (root / "data").mkdir()
+                (root / "data/table.conf").write_text("dummy\n")
+                fake_lib = MagicMock()
+                fake_lib.pinyin_init.return_value = 1
+                fake_lib.pinyin_alloc_instance.return_value = 2
+                with patch("ctypes.CDLL", side_effect=[MagicMock(), fake_lib]) as cdll:
+                    engine = PinyinEngine(user_dirs=[root])
+                self.assertEqual(cdll.call_args_list[0].args, (str(root / "libkyotocabinet.so.16"),))
+                self.assertEqual(cdll.call_args_list[0].kwargs, {"mode": c.RTLD_GLOBAL})
+                self.assertEqual(cdll.call_args_list[1].args, (str(root / "libpinyin.so.15"),))
+                self.assertEqual(fake_lib.pinyin_init.call_args.args[0], bytes(root / "data"))
+                engine.close()
+
+    def test_pinyin_controller_and_settings_hit_button(self):
+        from armada_dual_screen_input.input_settings import SettingsDraft, KEYBOARD_PINYIN_BUTTON_TOP
+        from armada_dual_screen_input.pinyin_controller import PinyinController
+
+        draft = SettingsDraft({})
+        draft.section = "keyboard"
+        self.assertEqual(draft.hit(900, KEYBOARD_PINYIN_BUTTON_TOP + 20), ("pinyin_install", None))
+        self.assertEqual(draft.hit(200, KEYBOARD_PINYIN_BUTTON_TOP + 20), (None, None))
+
+        installed = [False]
+        changed = []
+        controller = PinyinController(
+            "/tmp",
+            dispatch=lambda fn: fn(),
+            changed=lambda: changed.append(True),
+            probe=lambda: installed[0],
+            installer=lambda _root: installed.__setitem__(0, True),
+            background=lambda fn: fn(),
+        )
+        self.assertFalse(controller.installed)
+        controller.install()
+        self.assertTrue(controller.installed)
+        self.assertEqual(controller.phase, "idle")
+        self.assertGreaterEqual(len(changed), 2)
+        controller.close()
+
 
 if __name__ == "__main__":
     unittest.main()

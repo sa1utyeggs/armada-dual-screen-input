@@ -28,7 +28,11 @@ The Chinese backend starts only when selected and the keyboard is visible. Leavi
 ## System interfaces and compatibility boundaries
 
 1. `keyboard_xkb.py` creates private layout state through system libxkbcommon without changing physical/system layouts. The panel currently exposes English US and Chinese pinyin.
-2. `pinyin_engine.py` uses system libpinyin/dictionaries in a separate worker. It loads no existing user dictionary and trains/saves no personal frequency data. Work files live in a temporary directory deleted on normal exit. Libraries/dictionaries are not redistributed by this project.
+2. `pinyin_engine.py` uses system libpinyin/dictionaries in a separate worker, falling back to a user-local copy under `~/.local/share/thor-panel/libpinyin/` if the OS image omits libpinyin. It loads no existing user dictionary and trains/saves no personal frequency data. Work files live in a temporary directory deleted on normal exit. Libraries/dictionaries are not redistributed by this project. On ArmadaOS builds without preinstalled `libpinyin`, users can populate that user directory without `sudo` or reboot by running:
+
+   ```bash
+   python3 -B ~/.local/share/thor-panel/current/tools/install_pinyin.py
+   ```
 3. `keyboard_composition.py` serializes input, selection and commit. Candidates carry revisions so rapid typing cannot select stale candidates. An upper input-target change cancels composition.
 4. `gamescope_text.py` is an isolated **private-protocol adapter**. It connects only to an upper Gamescope socket/process verified as the same user, binds the version-1 text subset and accepts only known manager versions 1–3. It sends no mouse events and takes over no Steam input service. This private interface is not an officially guaranteed stable API for ordinary Wayland apps.
 

@@ -78,6 +78,9 @@ GENERAL_UPDATE_BUTTON_TOP = 586
 GENERAL_UNINSTALL_BUTTON_TOP = 786
 GENERAL_ACTION_HEIGHT = 52
 GENERAL_TOUCH_DISPLAY_TOP = 888
+KEYBOARD_PINYIN_TOP = 804
+KEYBOARD_PINYIN_BUTTON_TOP = 818
+KEYBOARD_PINYIN_BUTTON_HEIGHT = 58
 
 
 def settings_tabs():
@@ -204,6 +207,10 @@ class SettingsDraft(LocalizedState):
         for section, left, width in settings_tabs():
             if left <= x <= left + width and 220 <= y <= 280:
                 return "section", section
+        if self.section == "keyboard":
+            if (790 <= x <= 1192 and
+                    KEYBOARD_PINYIN_BUTTON_TOP <= y <= KEYBOARD_PINYIN_BUTTON_TOP + KEYBOARD_PINYIN_BUTTON_HEIGHT):
+                return 'pinyin_install', None
         if self.section == "general":
             if GENERAL_UPDATE_BUTTON_TOP <= y <= GENERAL_UPDATE_BUTTON_TOP + GENERAL_ACTION_HEIGHT:
                 if 44 <= x <= 564:

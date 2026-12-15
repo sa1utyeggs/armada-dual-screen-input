@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ctypes as c
 import ctypes.util
+import os
 from pathlib import Path
 import tempfile
 
@@ -16,18 +17,59 @@ class PinyinUnavailable(RuntimeError):
     pass
 
 
+def _user_pinyin_dirs():
+    data_home = os.environ.get("XDG_DATA_HOME")
+    base = Path(data_home) if data_home and Path(data_home).is_absolute() else Path.home() / ".local/share"
+    return [base / "thor-panel/libpinyin"]
+
+
+def _find_user_library(directories):
+    for directory in directories:
+        if not directory.is_dir():
+            continue
+        candidates = sorted(
+            (p for p in directory.iterdir()
+             if p.name == "libpinyin.so" or p.name.startswith("libpinyin.so.")),
+            key=lambda p: (len(p.name), p.name),
+        )
+        if candidates:
+            deps = sorted(
+                p for p in directory.iterdir()
+                if p.name == "libkyotocabinet.so" or p.name.startswith("libkyotocabinet.so.")
+            )
+            return str(candidates[0]), [str(d) for d in deps[:1]]
+    return None, []
+
+
+def _dictionary_dir(data_dir, user_dirs):
+    choices = ([Path(data_dir)] if data_dir else
+               [Path(prefix) / "libpinyin/data" for prefix in
+                ("/usr/lib64", "/usr/lib", "/usr/share", "/usr/lib/aarch64-linux-gnu",
+                 "/usr/lib/x86_64-linux-gnu")] +
+               [directory / "data" for directory in user_dirs])
+    return next((p for p in choices if (p / "table.conf").is_file()), None)
+
+
+def is_available(*, data_dir=None, user_dirs=None):
+    user_dirs = list(_user_pinyin_dirs() if user_dirs is None else user_dirs)
+    library = ctypes.util.find_library("pinyin") or _find_user_library(user_dirs)[0]
+    return bool(library and _dictionary_dir(data_dir, user_dirs) is not None)
+
+
 class PinyinEngine:
-    def __init__(self, *, data_dir=None):
+    def __init__(self, *, data_dir=None, user_dirs=None):
+        user_dirs = list(_user_pinyin_dirs() if user_dirs is None else user_dirs)
         library = ctypes.util.find_library("pinyin")
+        preloads = []
+        if not library:
+            library, preloads = _find_user_library(user_dirs)
         if not library:
             raise PinyinUnavailable("System libpinyin is unavailable")
-        choices = ([Path(data_dir)] if data_dir else
-                   [Path(prefix) / "libpinyin/data" for prefix in
-                    ("/usr/lib64", "/usr/lib", "/usr/share", "/usr/lib/aarch64-linux-gnu",
-                     "/usr/lib/x86_64-linux-gnu")])
-        directory = next((p for p in choices if (p / "table.conf").is_file()), None)
+        directory = _dictionary_dir(data_dir, user_dirs)
         if directory is None:
             raise PinyinUnavailable("System libpinyin dictionary is unavailable")
+        for dep in preloads:
+            c.CDLL(dep, mode=c.RTLD_GLOBAL)
         self.lib = c.CDLL(library)
         self.context = self.instance = None
         self.scratch = tempfile.TemporaryDirectory(prefix="ads-pinyin-")
