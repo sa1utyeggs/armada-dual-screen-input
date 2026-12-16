@@ -132,7 +132,8 @@ class KeyboardLanguageTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            with patch("ctypes.util.find_library", return_value=None):
+            with patch("ctypes.util.find_library", return_value=None), \
+                    patch("armada_dual_screen_input.pinyin_engine._SYSTEM_DATA_DIRS", ()):
                 with self.assertRaises(PinyinUnavailable):
                     PinyinEngine(user_dirs=[root])
                 (root / "libpinyin.so.15").write_bytes(b"")

@@ -41,11 +41,15 @@ def _find_user_library(directories):
     return None, []
 
 
+_SYSTEM_DATA_DIRS = (
+    "/usr/lib64", "/usr/lib", "/usr/share",
+    "/usr/lib/aarch64-linux-gnu", "/usr/lib/x86_64-linux-gnu",
+)
+
+
 def _dictionary_dir(data_dir, user_dirs):
     choices = ([Path(data_dir)] if data_dir else
-               [Path(prefix) / "libpinyin/data" for prefix in
-                ("/usr/lib64", "/usr/lib", "/usr/share", "/usr/lib/aarch64-linux-gnu",
-                 "/usr/lib/x86_64-linux-gnu")] +
+               [Path(prefix) / "libpinyin/data" for prefix in _SYSTEM_DATA_DIRS] +
                [directory / "data" for directory in user_dirs])
     return next((p for p in choices if (p / "table.conf").is_file()), None)
 
