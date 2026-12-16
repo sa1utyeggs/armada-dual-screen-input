@@ -259,6 +259,7 @@ class PanelApp(upstream.ThorApp):
             draft.message, draft.error = msg('settings.save_failed'), True
             return
         self.input_cfg = values
+        self._sync_keyboard_guard()
         if configure(values["ui_language"]):
             from .text_render import clear_layout_cache
             clear_layout_cache()
@@ -369,8 +370,10 @@ class PanelApp(upstream.ThorApp):
 
     def _sync_keyboard_guard(self, *_) -> None:
         if getattr(self, "keyboard_guard", None) is not None:
+            enabled = getattr(self, "input_cfg", {}).get("suppress_steam_keyboard", True)
             self.keyboard_guard.update(keyboard_guard_wanted(
                 self.session_mode, self.mode, self.collapsed, self.window.get_mapped(),
+                enabled=enabled,
             ))
         if getattr(self, "languages", None) is not None:
             self.languages.sync(self.mode == "split" and not self.collapsed

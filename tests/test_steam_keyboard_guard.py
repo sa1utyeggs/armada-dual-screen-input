@@ -44,6 +44,7 @@ class EligibilityTests(unittest.TestCase):
         for mode in ("keyboard", "split"):
             self.assertFalse(keyboard_guard_wanted("game", mode, True, True))
             self.assertFalse(keyboard_guard_wanted("game", mode, False, False))
+            self.assertFalse(keyboard_guard_wanted("game", mode, False, True, enabled=False))
 
 
 class _Stop:

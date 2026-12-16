@@ -298,6 +298,8 @@ ZH_CN = {
     'pinyin.download': '下载拼音库',
     'pinyin.reinstall': '重新下载',
     'pinyin.busy': '下载中…',
+    'settings.suppress_steam_keyboard': '屏蔽 Steam 原生键盘',
+    'settings.suppress_steam_keyboard_note': '关闭后允许原生键盘弹出（部分游戏需开启以聚焦输入框）',
 }
 
 EN_US = {
@@ -598,4 +600,6 @@ EN_US = {
     'pinyin.download': 'Download',
     'pinyin.reinstall': 'Reinstall',
     'pinyin.busy': 'Downloading…',
+    'settings.suppress_steam_keyboard': 'Suppress Steam keyboard',
+    'settings.suppress_steam_keyboard_note': 'Disable if a game needs the native keyboard to focus input fields',
 }

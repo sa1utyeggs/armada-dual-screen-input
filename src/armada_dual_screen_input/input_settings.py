@@ -59,7 +59,7 @@ NUMBERS = {
     )
 }
 BOOLEANS = {"tap_to_click": True, "glide": True, "keyboard_repeat_enabled": True,
-            "touch_display_mode": False}
+            "touch_display_mode": False, "suppress_steam_keyboard": True}
 CHOICES = {"keyboard_language": LANGUAGES, "marker_frame_rate": FRAME_RATES,
            "position_marker_style": POSITION_STYLES,
            "ui_language": {**UI_LANGUAGES, "auto": msg("settings.follow_system")}}
@@ -69,8 +69,8 @@ DEFAULTS = {**{key: spec.default for key, spec in NUMBERS.items()}, **BOOLEANS,
 SECTIONS = {
     "mouse": ("sensitivity", "scroll_speed", "scroll_scale", "tap_to_click", "glide", "friction"),
     "position": ("position_sensitivity", "position_marker_style", "marker_frame_rate"),
-    "keyboard": ("keyboard_language", "keyboard_repeat_enabled", "keyboard_repeat_delay_ms",
-                 "keyboard_repeat_interval_ms", "keyboard_caps_window_ms"),
+    "keyboard": ("keyboard_language", "keyboard_repeat_enabled", "suppress_steam_keyboard",
+                 "keyboard_repeat_delay_ms", "keyboard_repeat_interval_ms", "keyboard_caps_window_ms"),
     "general": ("ui_language", "touch_display_mode"),
 }
 SETTINGS_PAGES = (*SECTIONS, 'driver')
@@ -78,9 +78,9 @@ GENERAL_UPDATE_BUTTON_TOP = 586
 GENERAL_UNINSTALL_BUTTON_TOP = 786
 GENERAL_ACTION_HEIGHT = 52
 GENERAL_TOUCH_DISPLAY_TOP = 888
-KEYBOARD_PINYIN_TOP = 804
-KEYBOARD_PINYIN_BUTTON_TOP = 818
-KEYBOARD_PINYIN_BUTTON_HEIGHT = 58
+KEYBOARD_PINYIN_TOP = 830
+KEYBOARD_PINYIN_BUTTON_TOP = 844
+KEYBOARD_PINYIN_BUTTON_HEIGHT = 56
 
 
 def settings_tabs():
@@ -197,6 +197,8 @@ class SettingsDraft(LocalizedState):
 
     def rows(self):
         keys = SECTIONS.get(self.section, ())
+        if self.section == "keyboard":
+            return [(key, 300 + idx * 88) for idx, key in enumerate(keys)]
         rows, top = [], 300
         for key in keys:
             rows.append((key, GENERAL_TOUCH_DISPLAY_TOP if key == 'touch_display_mode' else top))

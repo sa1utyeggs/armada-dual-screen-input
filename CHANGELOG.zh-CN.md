@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.1.11 · 2026-12-16
+
+- 在 **设置 → 键盘** 新增 **「屏蔽 Steam 原生键盘」** 开关（默认开启）。关闭并保存后不再拦截 Steam 原生键盘弹窗，让依赖 Steam 键盘生命周期的游戏（如《鹅鸭杀》）能够正常聚焦输入框。
+- 紧凑对齐键盘设置页的 6 个配置行与「中文拼音库」下载行，保持原有行高且不与底部操作栏重叠。
+- Mac 上通过 734 项 Python 检查（605 项通过，129 项 Linux GTK/Cairo 检查跳过）与 15 项 Node 检查；已在 AYN Thor 上实机验证《鹅鸭杀》可正常输入。
+
 ## 0.1.10 · 2026-12-15
 
 - 支持在系统未预装 `libpinyin` 的镜像（如 Armada `20261109.dfed5d6`）上，从用户目录 `~/.local/share/thor-panel/libpinyin/` 回退加载 `libpinyin` 与词库（并通过 `RTLD_GLOBAL` 预加载同目录 `libkyotocabinet.so*`）。

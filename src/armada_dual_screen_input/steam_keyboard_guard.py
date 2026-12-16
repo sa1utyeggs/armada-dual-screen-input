@@ -15,8 +15,9 @@ import urllib.request
 import uuid
 
 
-def keyboard_guard_wanted(session: str, mode: str, collapsed: bool, mapped: bool) -> bool:
-    return session == "game" and mode in ("keyboard", "split") and not collapsed and mapped
+def keyboard_guard_wanted(session: str, mode: str, collapsed: bool, mapped: bool,
+                          enabled: bool = True) -> bool:
+    return bool(enabled) and session == "game" and mode in ("keyboard", "split") and not collapsed and mapped
 
 
 class SteamKeyboardGuard:

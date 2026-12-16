@@ -2,6 +2,12 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 # Changelog
 
+## 0.1.11 · 2026-12-16
+
+- Add **Settings → Keyboard → Suppress Steam keyboard** (enabled by default). Disabling and saving it stops suppressing Steam's native on-screen keyboard, allowing games that rely on Steam's keyboard lifecycle (such as *Goose Goose Duck*) to keep input fields focused.
+- Align the six keyboard settings rows and the Chinese pinyin download row cleanly inside the existing keyboard settings surface without changing row heights or overlapping the footer.
+- Validate on Mac with 734 Python checks (605 passed, 129 Linux GTK/Cairo checks skipped) and 15 Node checks; verified on AYN Thor in *Goose Goose Duck*.
+
 ## 0.1.10 · 2026-12-15
 
 - Support loading user-local `libpinyin` and its dictionary from `~/.local/share/thor-panel/libpinyin/` (with `RTLD_GLOBAL` preload of `libkyotocabinet.so*`) when the OS image omits system `libpinyin`, such as Armada `20261109.dfed5d6`.

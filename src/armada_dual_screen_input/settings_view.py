@@ -20,6 +20,7 @@ TOGGLES = {
     "tap_to_click": (msg('settings.tap'), msg('settings.tap_note')),
     "glide": (msg('settings.glide'), msg('settings.glide_note')),
     "keyboard_repeat_enabled": (msg('settings.repeat'), msg('settings.repeat_note')),
+    "suppress_steam_keyboard": (msg('settings.suppress_steam_keyboard'), msg('settings.suppress_steam_keyboard_note')),
     "touch_display_mode": (msg('settings.touch_display'), msg('settings.touch_display_note')),
 }
 CHOICE_LABELS = {
@@ -180,7 +181,7 @@ def draw_marker_style_tiles(cr, draft, top):
 
 def draw_pinyin(cr, pinyin):
     top = KEYBOARD_PINYIN_TOP
-    s.line(cr, 28, top + 92, 1212, top + 92, s.SUBTLE)
+    s.line(cr, 28, top + 88, 1212, top + 88, s.SUBTLE)
     cr.set_source_rgb(*s.FG)
     s.label(cr, msg('pinyin.title'), 36, top + 16, 25, bold=True, max_width=490)
     installed = bool(pinyin and pinyin.installed)
