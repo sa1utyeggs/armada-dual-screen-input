@@ -182,7 +182,7 @@ def draw_keyboard(app, cr) -> None:
             latched = _modifier_latched(layout, key, shift_on)
             if key.special == "language":
                 latched = getattr(getattr(app, "languages", None), "language", "en_US") == "zh_CN"
-            modifier = key.is_modifier or key.code in _MODIFIER_CODES
+            modifier = key.is_modifier or key.code in _MODIFIER_CODES or bool(getattr(key, "special", None))
             fill = (style.KEY_PRESSED if pressed else style.KEY_LATCHED if latched
                     else style.ACCENT if key.code == _ENTER_CODE
                     else style.KEY_MOD if modifier else style.KEY)

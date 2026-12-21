@@ -80,12 +80,15 @@ def hit_test_key(layout, px: float, py: float, *, expand_x: float = 12.0, expand
     best = None
     best_dist_sq = None
     for row in layout.rows:
+        all_chars = bool(row) and all(is_popup_key(key) for key in row)
         for key in row:
             if not is_popup_key(key):
                 continue
             dx = max(key.x - px, 0.0, px - (key.x + key.w))
             dy = max(key.y - py, 0.0, py - (key.y + key.h))
-            if dx > expand_x or dy > expand_y:
+            # For rows composed solely of character keys (e.g. centered 9-key
+            # a..l row), allow horizontal snapping across side margins too.
+            if dy > expand_y or (not all_chars and dx > expand_x):
                 continue
             dist_sq = dx * dx + dy * dy
             if best_dist_sq is None or dist_sq < best_dist_sq:

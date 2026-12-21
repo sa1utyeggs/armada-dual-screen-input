@@ -61,6 +61,17 @@ from .keyboard_redraw import (
     is_popup_key,
     widget_rect,
 )
+from .compact_keyboard import (
+    LAYER_ABC,
+    LAYER_SYM,
+    LAYOUT_COMPACT,
+    LAYOUT_FULL,
+    build_compact_abc_rows,
+    build_compact_sym_rows,
+    install_full_pc_compact_toggle,
+    layout_compact_rows,
+    read_keyboard_layout,
+)
 
 POPUP_LINGER_MS = 60
 from .paint_damage import clip_regions, intersects
@@ -239,6 +250,8 @@ class PanelApp(upstream.ThorApp):
         except (OSError, ValueError, TypeError):
             pass
         self.input_cfg = read_settings(cfg)
+        self._keyboard_layout_mode = self.input_cfg["keyboard_layout"]
+        self._keyboard_layer = LAYER_ABC
         configure(self.input_cfg["ui_language"])
         self.touch_mode = cfg.get("touch_mode") if cfg.get("touch_mode") in TOUCH_MODES else "position"
         self.scroll_scale = read_scroll_scale(self.input_cfg["scroll_scale"])
@@ -472,13 +485,20 @@ class PanelApp(upstream.ThorApp):
         if not down and code in consumed:
             consumed.discard(code)
             return
+        direct_shift = getattr(self, "_direct_shift", False)
         languages = getattr(self, "languages", None)
         if down and languages is not None and languages.key(
-            code, shift=self.mods.active("shift") and not self.mods.locked("shift"),
-            caps=self.mods.locked("shift"),
+            code,
+            shift=direct_shift or (self.mods.active("shift") and not self.mods.locked("shift")),
+            caps=False if direct_shift else self.mods.locked("shift"),
             shortcut=any(self.mods.active(key) for key in ("ctrl", "alt", "super")),
         ):
             consumed.add(code)
+            return
+        if down and direct_shift and not self.mods.active("shift"):
+            self.bridge.key(42, True)
+            self.bridge.key(code, True)
+            self.bridge.key(42, False)
             return
         self.bridge.key(code, down)
 
@@ -496,7 +516,7 @@ class PanelApp(upstream.ThorApp):
             29: 1.25,  # Ctrl
             56: 1.25,  # Alt
             125: 1.25, # Language / Meta
-            57: 6.25,  # Space
+            57: 5.0,   # Space (5.0u + 1.25u compact toggle = 6.25u)
             105: 1.2, 103: 1.2, 108: 1.2, 106: 1.2,  # Arrow keys
         }
         for row in self.kb_layout.rows:
@@ -504,9 +524,71 @@ class PanelApp(upstream.ThorApp):
                 if key.code in widths:
                     key.rel_width = widths[key.code]
 
+    def _sync_keyboard_rows(self) -> None:
+        if getattr(self, "_full_kb_rows", None) is None:
+            self._full_kb_rows = list(self.kb_layout.rows)
+        mode = read_keyboard_layout(
+            getattr(self, "_keyboard_layout_mode",
+                    getattr(self, "input_cfg", {}).get("keyboard_layout", LAYOUT_COMPACT))
+        )
+        self._keyboard_layout_mode = mode
+        layer = getattr(self, "_keyboard_layer", LAYER_ABC)
+        if mode == LAYOUT_COMPACT:
+            rows = (
+                build_compact_abc_rows(lang_label="中/EN")
+                if layer == LAYER_ABC
+                else build_compact_sym_rows(lang_label="中/EN", full_label=str(msg("key.full_layout")))
+            )
+            self.kb_layout.rows = rows
+            layout_compact_rows(
+                self.kb_layout.rows,
+                self.kb_layout.x, self.kb_layout.y,
+                self.kb_layout.width, self.kb_layout.height,
+            )
+        else:
+            install_full_pc_compact_toggle(
+                self._full_kb_rows, compact_label=str(msg("key.compact_layout")),
+            )
+            self.kb_layout.rows = self._full_kb_rows
+            self._apply_ergonomic_key_widths()
+            self.kb_layout.layout_keys()
+
+    def _set_keyboard_layer(self, layer: str) -> None:
+        if getattr(self, "_keyboard_layout_mode", LAYOUT_COMPACT) != LAYOUT_COMPACT:
+            return
+        self._keyboard_layer = LAYER_SYM if layer == LAYER_SYM else LAYER_ABC
+        self._pending_char_tid = None
+        self._pending_char_key = None
+        self._clear_linger_popup(redraw=False)
+        self._sync_keyboard_rows()
+        if getattr(self, "keyboard_redraw", None) is not None:
+            self.keyboard_redraw.drawn = None
+        self.drawing_area.queue_draw()
+
+    def _set_keyboard_layout(self, mode: str, *, save: bool = True) -> None:
+        mode = read_keyboard_layout(mode)
+        self._keyboard_layout_mode = mode
+        self._keyboard_layer = LAYER_ABC
+        if hasattr(self, "input_cfg"):
+            self.input_cfg["keyboard_layout"] = mode
+        if save:
+            try:
+                write_settings(upstream.CONFIG_PATH, {"keyboard_layout": mode})
+            except (OSError, ValueError, TypeError):
+                pass
+        self._pending_char_tid = None
+        self._pending_char_key = None
+        self._clear_linger_popup(redraw=False)
+        self._sync_keyboard_rows()
+        if getattr(self, "keyboard_redraw", None) is not None:
+            self.keyboard_redraw.drawn = None
+        self.drawing_area.queue_draw()
+
     def update_mode_bounds(self) -> None:
-        self._apply_ergonomic_key_widths()
+        if getattr(self, "_full_kb_rows", None) is None:
+            self._full_kb_rows = list(self.kb_layout.rows)
         super().update_mode_bounds()
+        self._sync_keyboard_rows()
 
     def _install_language_key(self):
         for row in self.kb_layout.rows:
@@ -523,9 +605,17 @@ class PanelApp(upstream.ThorApp):
         self._clear_linger_popup(redraw=False)
         if key is None:
             return
+        evdev_code = getattr(key, "evdev_code", key.code)
+        shifted_direct = bool(getattr(key, "shifted_direct", False))
         self.mods.key_typed()
-        self.last_key_label = key.shift_label if self.mods.active("shift") else key.label
-        self.bridge.tap_key(key.code)
+        self.last_key_label = (
+            key.shift_label if (self.mods.active("shift") and not shifted_direct) else key.label
+        )
+        self._direct_shift = shifted_direct
+        try:
+            self.bridge.tap_key(evdev_code)
+        finally:
+            self._direct_shift = False
         self._send_keys(self.mods.key_released())
 
     def _keyboard_down(self, tid, x, y):
@@ -533,10 +623,19 @@ class PanelApp(upstream.ThorApp):
         key = hit_test_key(self.kb_layout, x, y)
         if key is None:
             return
-        if key.special == "language":
+        if key.special in ("language", "layer_sym", "layer_abc", "layout_full", "layout_compact"):
             if getattr(self, "_pending_char_tid", None) is not None:
                 self._commit_pending_char()
-            self._change_keyboard_language()
+            if key.special == "language":
+                self._change_keyboard_language()
+            elif key.special == "layer_sym":
+                self._set_keyboard_layer(LAYER_SYM)
+            elif key.special == "layer_abc":
+                self._set_keyboard_layer(LAYER_ABC)
+            elif key.special == "layout_full":
+                self._set_keyboard_layout(LAYOUT_FULL, save=True)
+            elif key.special == "layout_compact":
+                self._set_keyboard_layout(LAYOUT_COMPACT, save=True)
             return
         if is_popup_key(key):
             # Rollover: commit any previously held character before previewing the new one.
@@ -548,13 +647,24 @@ class PanelApp(upstream.ThorApp):
             self._pending_char_key = key
             self.active_key_press = key.code
             self.active_key_tid = tid
-            self.last_key_label = key.shift_label if self.mods.active("shift") else key.label
+            self.last_key_label = (
+                key.shift_label if (self.mods.active("shift") and not getattr(key, "shifted_direct", False))
+                else key.label
+            )
             self._queue_keyboard_draw()
             return
         if key.special not in ("shift", "ctrl", "alt", "super"):
             if getattr(self, "_pending_char_tid", None) is not None:
                 self._commit_pending_char()
+        return_to_abc = (
+            key.code == 57
+            and getattr(self, "_keyboard_layout_mode", LAYOUT_COMPACT) == LAYOUT_COMPACT
+            and getattr(self, "_keyboard_layer", LAYER_ABC) == LAYER_SYM
+            and not any(self.mods.active(m) for m in ("ctrl", "alt", "super"))
+        )
         super()._keyboard_down(tid, x, y)
+        if return_to_abc:
+            self._set_keyboard_layer(LAYER_ABC)
 
     def _queue_keyboard_draw(self):
         """Invalidate only old/new keycaps when no label or modifier changed."""

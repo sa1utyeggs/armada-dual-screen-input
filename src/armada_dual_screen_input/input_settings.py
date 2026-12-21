@@ -15,6 +15,7 @@ from .keyboard_languages import LANGUAGES, read_language
 from .marker_frames import FRAME_RATES, read_frame_rate
 from .marker_colors import COLOR_SETTINGS, read_color
 from .marker_appearance import POSITION_STYLES, read_position_style
+from .compact_keyboard import LAYOUT_COMPACT, read_keyboard_layout
 
 
 @dataclass(frozen=True)
@@ -65,7 +66,8 @@ CHOICES = {"keyboard_language": LANGUAGES, "marker_frame_rate": FRAME_RATES,
            "position_marker_style": POSITION_STYLES,
            "ui_language": {**UI_LANGUAGES, "auto": msg("settings.follow_system")}}
 DEFAULTS = {**{key: spec.default for key, spec in NUMBERS.items()}, **BOOLEANS,
-            "keyboard_language": "en_US", "ui_language": "en_US", "marker_frame_rate": "auto",
+            "keyboard_language": "en_US", "keyboard_layout": LAYOUT_COMPACT,
+            "ui_language": "en_US", "marker_frame_rate": "auto",
             "position_marker_style": "ring", **COLOR_SETTINGS}
 SECTIONS = {
     "mouse": ("sensitivity", "scroll_speed", "scroll_scale", "tap_to_click", "glide", "friction"),
@@ -124,6 +126,7 @@ def read_settings(config):
                    for key, default in BOOLEANS.items()})
     values["ui_language"] = read_ui_language(config.get("ui_language"))
     values["keyboard_language"] = read_language(config)
+    values["keyboard_layout"] = read_keyboard_layout(config.get("keyboard_layout"))
     values["marker_frame_rate"] = read_frame_rate(config.get("marker_frame_rate"))
     values["position_marker_style"] = read_position_style(config.get("position_marker_style"))
     values.update({key: read_color(config.get(key), default) for key, default in COLOR_SETTINGS.items()})

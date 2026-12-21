@@ -26,6 +26,7 @@ The app still assumes Thor screen dimensions, output selection and telemetry sou
 - The stock Thor FT5452 driver has shown stuck physical contacts. A separate candidate module passed one 90-second release/drag test and rollback. Long sessions, simultaneous finger-down and suspend/resume remain unverified. See [Issue #757 progress](https://github.com/armada-os/armada/issues/757#issuecomment-6284200266). Installing this app does not fix the physical driver.
 - Steam keyboard integration depends on internal client interfaces. If unavailable, the native keyboard remains enabled; switching pages, collapsing or exiting restores it. Steam updates may require revalidation.
 - Chinese text uses system Pango/Noto CJK. Personal configuration and font caches are not bundled.
+- In Desktop Mode, tapping a desktop icon on the lower screen while the panel is collapsed or closed may show a KDE Plasma Folder View info tooltip (icon, filename, file type and size). This is built into KDE Plasma rather than this app; to disable it, right-click an empty area of the desktop → **Configure Desktop and Wallpaper** → **Icons** and uncheck tooltip/preview popups.
 
 <a id="圆环视觉平滑2026-10-22"></a>
 

@@ -118,6 +118,15 @@ class CompactPanelLayoutTests(unittest.TestCase):
         self.assertEqual(self.app.kb_layout.y, 500)
         self.assertEqual(self.app.kb_layout.height, 580)
         self.assertEqual(self.app.kb_layout.rows[0][0].y, 510)
+        # Default compact layout has wide, centered letter rows.
+        key_q = self.app.kb_layout.rows[1][0]
+        key_a = self.app.kb_layout.rows[2][0]
+        key_z = self.app.kb_layout.rows[3][1]
+        self.assertGreater(key_q.w, 105.0)
+        self.assertLess(key_q.x, key_a.x)
+        self.assertLess(key_a.x, key_z.x)
+        # Full PC 60% layout preserves standard diagonal stagger.
+        self.app._set_keyboard_layout("full", save=False)
         key_1 = self.app.kb_layout.rows[0][1]
         key_q = self.app.kb_layout.rows[1][1]
         key_a = self.app.kb_layout.rows[2][1]

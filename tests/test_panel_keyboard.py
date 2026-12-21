@@ -344,6 +344,55 @@ class PanelKeyboardTests(unittest.TestCase):
         self.scheduler.advance(20)
         self.assertEqual(self.bridge.events, [(0, key_s.code, True), (20, key_s.code, False)])
 
+    def test_compact_sym_layer_direct_shift_and_layout_switching(self):
+        self.app._language_consumed = set()
+        self.app.key_pulses._send_key = self.app._send_key_pulse
+        self.app._set_keyboard_layout("compact", save=False)
+        self.assertEqual(self.app._keyboard_layout_mode, "compact")
+        self.assertEqual(self.app._keyboard_layer, "abc")
+        # Tap ?123 -> enters symbol layer.
+        self.down("?123", 1)
+        self.up(1)
+        self.assertEqual(self.app._keyboard_layer, "sym")
+        # Tap '!' -> emits Shift down, KEY_1 down, Shift up, then KEY_1 up 20ms later, staying in sym.
+        self.down("!", 2)
+        self.up(2)
+        self.scheduler.advance(20)
+        self.assertEqual(self.app._keyboard_layer, "sym")
+        self.assertEqual(self.bridge.events, [
+            (0, CODES["shift"], True),
+            (0, 2, True),
+            (0, CODES["shift"], False),
+            (20, 2, False),
+        ])
+        # Latch Ctrl in sym layer, tap ABC -> Ctrl stays active for Ctrl+C.
+        self.down("Ctrl", 3)
+        self.up(3)
+        self.down("ABC", 4)
+        self.up(4)
+        self.assertEqual(self.app._keyboard_layer, "abc")
+        self.assertTrue(self.app.mods.active("ctrl"))
+        # Enter sym again and press Space (without Ctrl/Alt) -> returns to abc.
+        self.app._send_keys(self.app.mods.release_all())
+        self.down("?123", 5)
+        self.up(5)
+        self.down("Space", 6)
+        self.up(6)
+        self.assertEqual(self.app._keyboard_layer, "abc")
+        # Switch to Full PC via ?123 -> layout_full, then back to compact via bottom row toggle.
+        self.down("?123", 7)
+        self.up(7)
+        full_toggle = next(k for k in self.app.kb_layout.rows[-1] if k.special == "layout_full")
+        with patch.object(panel_app, "write_settings"):
+            self.app._handle_touch_down(8, full_toggle.x + full_toggle.w / 2, full_toggle.y + full_toggle.h / 2, 1.0)
+            self.app._handle_touch_up(8, 1.02)
+        self.assertEqual(self.app._keyboard_layout_mode, "full")
+        toggle = next(k for k in self.app.kb_layout.rows[-1] if k.special == "layout_compact")
+        with patch.object(panel_app, "write_settings"):
+            self.app._handle_touch_down(9, toggle.x + toggle.w / 2, toggle.y + toggle.h / 2, 1.0)
+            self.app._handle_touch_up(9, 1.02)
+        self.assertEqual(self.app._keyboard_layout_mode, "compact")
+
 
 if __name__ == "__main__":
     unittest.main()
