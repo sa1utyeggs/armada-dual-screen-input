@@ -18,12 +18,28 @@ import subprocess
 import sys
 import time
 
+from .input_settings import read_settings
 from .session_detect import detect_target_session
 from .steam_ui_language import add_steam_language_hint
 
 BASE = Path(__file__).resolve().parent
 ROOT = BASE.parent.parent
 PORTABLE_LIB = ROOT / "runtime/usr/lib64"
+
+
+def config_path() -> Path:
+    return Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "thor-panel/config.json"
+
+
+def desktop_mode_enabled(path: Path | None = None) -> bool:
+    target = config_path() if path is None else Path(path)
+    try:
+        loaded = json.loads(target.read_text(encoding="utf-8"))
+        if not isinstance(loaded, dict):
+            loaded = {}
+    except (OSError, ValueError, TypeError):
+        loaded = {}
+    return bool(read_settings(loaded)["desktop_mode"])
 
 
 def portable_environment(env: dict[str, str]) -> dict[str, str]:
@@ -34,9 +50,10 @@ def portable_environment(env: dict[str, str]) -> dict[str, str]:
     return env
 
 
-def probe(include_desktop: bool = False) -> dict:
+def probe(include_desktop: bool | None = None) -> dict:
+    allow_desktop = desktop_mode_enabled() if include_desktop is None else include_desktop
     result = {"linux": sys.platform.startswith("linux"), "uinput_writable": os.access("/dev/uinput", os.W_OK)}
-    target = detect_target_session(game_only=not include_desktop)
+    target = detect_target_session(game_only=not allow_desktop)
     result["session"] = None if target is None else {
         "mode": target.mode, "wayland_display": target.wayland_display,
         "source_pids": target.source_pids,
@@ -88,7 +105,7 @@ def stop_child(child) -> int | None:
     return child.poll() if child is not None else None
 
 
-def run(include_desktop: bool = False) -> int:
+def run(include_desktop: bool | None = None) -> int:
     if not sys.platform.startswith("linux") or os.getuid() == 0:
         print("Run as the handheld's normal Linux desktop user", file=sys.stderr)
         return 78
@@ -115,7 +132,8 @@ def run(include_desktop: bool = False) -> int:
             signal.signal(sig, request_stop)
         try:
             while not stopping:
-                target = detect_target_session(runtime_dir=runtime, game_only=not include_desktop)
+                allow_desktop = desktop_mode_enabled() if include_desktop is None else include_desktop
+                target = detect_target_session(runtime_dir=runtime, game_only=not allow_desktop)
                 wanted = target_key(target)
                 if wanted != current:
                     stopped_code = stop_child(child)
@@ -158,12 +176,15 @@ def main() -> int:
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--probe", action="store_true", help="Read-only checks; creates no input devices")
     action.add_argument("--run", action="store_true", help="Run the experimental GUI for the current session")
-    parser.add_argument("--include-desktop", action="store_true", help="Experimental, unvalidated Desktop support; disabled by default")
+    desktop_flag = parser.add_mutually_exclusive_group()
+    desktop_flag.add_argument("--include-desktop", action="store_true", help="Force Desktop Mode support on, overriding config")
+    desktop_flag.add_argument("--game-only", action="store_true", help="Restrict to Game Mode only, overriding config")
     args = parser.parse_args()
+    include_desktop = True if args.include_desktop else False if args.game_only else None
     if args.probe:
-        print(json.dumps(probe(args.include_desktop), ensure_ascii=False, indent=2))
+        print(json.dumps(probe(include_desktop), ensure_ascii=False, indent=2))
         return 0
-    return run(args.include_desktop)
+    return run(include_desktop)
 
 
 if __name__ == "__main__":

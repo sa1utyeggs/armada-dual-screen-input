@@ -19,6 +19,7 @@ class InputSettingsTests(unittest.TestCase):
         self.assertEqual(DEFAULTS["sensitivity"], 1.5)
         self.assertEqual(DEFAULTS["position_sensitivity"], 2.)
         self.assertTrue(DEFAULTS["keyboard_repeat_enabled"])
+        self.assertTrue(DEFAULTS["desktop_mode"])
         self.assertFalse(DEFAULTS['touch_display_mode'])
         self.assertEqual(DEFAULTS['position_marker_style'], 'ring')
 
@@ -143,7 +144,7 @@ class InputSettingsTests(unittest.TestCase):
             self.assertEqual(read_settings({key: 99999})[key], spec.high)
 
     def test_booleans_are_strict_and_unknown_config_is_not_an_input_option(self):
-        for key in ("glide", "tap_to_click", "keyboard_repeat_enabled"):
+        for key in ("glide", "tap_to_click", "keyboard_repeat_enabled", "desktop_mode"):
             self.assertFalse(read_settings({key: False})[key])
             self.assertTrue(read_settings({key: "false"})[key])
         self.assertNotIn("unrelated", read_settings({"unrelated": 1}))
@@ -267,6 +268,7 @@ class InputSettingsTests(unittest.TestCase):
             self.assertEqual(draft.hit(left + width/2, 250), ('section', section))
             self.assertLessEqual(left + width, 1216)
         draft.section = 'general'
+        self.assertEqual(draft.hit(1000, 398+40), ('toggle', 'desktop_mode'))
         self.assertEqual(draft.hit(200, GENERAL_UPDATE_BUTTON_TOP+20), ('update_left', None))
         self.assertEqual(draft.hit(900, GENERAL_UPDATE_BUTTON_TOP+20), ('install_update', None))
         self.assertEqual(draft.hit(200, GENERAL_UNINSTALL_BUTTON_TOP+20), ('uninstall_left', None))

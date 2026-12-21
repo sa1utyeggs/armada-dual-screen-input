@@ -72,6 +72,9 @@ from .update_controller import UpdateController
 from .uninstall_controller import UninstallController
 from .driver_controller import DriverController
 from .pinyin_controller import PinyinController
+from .desktop_pointer import DesktopPointerBridge, UPPER_OUTPUT
+from .desktop_touch import DesktopTouchGrab
+from .tap_drag import TapAndDrag
 
 # Isolate our settings/socket names from a separately installed Ratatoskr.
 upstream.CONFIG_PATH = str(Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "thor-panel/config.json")
@@ -99,6 +102,9 @@ class PanelApp(upstream.ThorApp):
         self.uninstall = None
         self.driver = None
         self.pinyin = None
+        self.desktop_touch = None
+        self.tap_drag = None
+        self._evdev_last_move = {}
         self._updates_timer = None
         self.languages = None
         self._language_consumed = set()
@@ -114,6 +120,18 @@ class PanelApp(upstream.ThorApp):
         self.touch_display = TouchDisplay()
         self.main_loop = None
         super().__init__()
+        if self.session_mode == "desktop":
+            width, height, wx, wy = self._desktop_upper_geometry()
+            self.bridge = DesktopPointerBridge(
+                self.bridge, upper_output=UPPER_OUTPUT,
+                width=width, height=height,
+                workspace_x_range=wx, workspace_y_range=wy,
+            )
+            self.gesture.bridge = self.bridge
+        self.tap_drag = TapAndDrag(
+            press_left=lambda: self.bridge.mouse_button(upstream.BTN_LEFT, True),
+            release_left=lambda: self.bridge.mouse_button(upstream.BTN_LEFT, False),
+        )
         self.key_feedback = KeyFeedback(GLib.timeout_add, GLib.source_remove,
                                         self._invalidate_keyboard)
         self.position = PanelPosition(sensitivity=self.input_cfg["position_sensitivity"],
@@ -176,6 +194,10 @@ class PanelApp(upstream.ThorApp):
         self.window.connect("map", self._on_map)
         if self.session_mode == "game":
             self.keyboard_guard = SteamKeyboardGuard()
+        else:
+            self.desktop_touch = DesktopTouchGrab(
+                on_events=self._on_evdev_touch_batch, dispatch=GLib.idle_add,
+            )
         self.languages = KeyboardLanguages(
             self.input_cfg["keyboard_language"], mode=self.session_mode,
             runtime=os.environ["XDG_RUNTIME_DIR"], changed=self._queue_language_draw,
@@ -296,7 +318,8 @@ class PanelApp(upstream.ThorApp):
             self.keyboard_guard.start()
         self.stats.start_sampler()
         # Gamescope may swallow clicks/scroll while its pointer is hidden.
-        # This only enables the upstream +/-1px wake nudge, not an OS override.
+        # Desktop Mode uses an upper-fenced EV_ABS pointer and exclusive lower
+        # touch grab, so no relative pointer wake nudge is needed there.
         self.bridge.wake_pointer = self.session_mode == "game"
         self.window.show_all()
         GLib.timeout_add(250, self._keep_contacts_alive)
@@ -331,8 +354,61 @@ class PanelApp(upstream.ThorApp):
             self.drawing_area.queue_draw()
         return True
 
+    def _desktop_upper_geometry(self):
+        display = Gdk.Display.get_default()
+        if display is None:
+            return 1422.0, 800.0, (0.0, 1.0), (0.0, 800.0 / 1186.0)
+        screen = display.get_default_screen()
+        geoms = []
+        upper = None
+        for index in range(display.get_n_monitors()):
+            mon = display.get_monitor(index)
+            rect = mon.get_geometry()
+            geoms.append(rect)
+            if screen.get_monitor_plug_name(index) == UPPER_OUTPUT:
+                upper = rect
+        if upper is None:
+            return 1422.0, 800.0, (0.0, 1.0), (0.0, 1.0)
+        min_x = min(g.x for g in geoms)
+        min_y = min(g.y for g in geoms)
+        max_x = max(g.x + g.width for g in geoms)
+        max_y = max(g.y + g.height for g in geoms)
+        span_x = max(1.0, float(max_x - min_x))
+        span_y = max(1.0, float(max_y - min_y))
+        # Leave a 2px margin inside the upper display edge so KWin never crosses onto DSI-1.
+        wx = ((upper.x - min_x) / span_x, max(0.0, (upper.x + upper.width - 2.0 - min_x) / span_x))
+        wy = ((upper.y - min_y) / span_y, max(0.0, (upper.y + upper.height - 2.0 - min_y) / span_y))
+        return float(upper.width), float(upper.height), wx, wy
+
+    def _sync_desktop_touch(self) -> None:
+        grab = getattr(self, "desktop_touch", None)
+        if grab is None:
+            return
+        wanted = (not self._cleaned and not self.collapsed
+                  and bool(self.window.get_mapped()))
+        grab.set_grabbed(wanted)
+
+    def _on_evdev_touch_batch(self, events) -> None:
+        if self._cleaned or self.collapsed:
+            return
+        with self.input_lock:
+            for kind, tid, x, y, now in events:
+                if kind == "down":
+                    self._evdev_last_move[tid] = now
+                    self.burn_in.record_touch()
+                    self._handle_touch_down(tid, x, y, now)
+                elif kind == "move":
+                    prev = self._evdev_last_move.get(tid, now)
+                    self._evdev_last_move[tid] = now
+                    self._handle_timed_touch_move(tid, x, y, now, motion_interval=max(0.0, now - prev))
+                elif kind == "up":
+                    self._evdev_last_move.pop(tid, None)
+                    self._handle_touch_up(tid, now)
+        self._sync_touch_display()
+
     def _on_map(self, *_) -> None:
         self._sync_keyboard_guard()
+        self._sync_desktop_touch()
         if self._position_visible() and self.position is not None:
             self.position.start()
 
@@ -556,6 +632,8 @@ class PanelApp(upstream.ThorApp):
             self._queue_touch_display(display.clear())
         self.gesture.glide_stop.set()
         self.gesture.reset_all()
+        if getattr(self, "tap_drag", None) is not None:
+            self.tap_drag.cancel()
         self._end_key_press()
         self._send_keys(self.mods.release_all())
         self._release_ui_button()
@@ -580,6 +658,7 @@ class PanelApp(upstream.ThorApp):
 
     def _on_unmap(self, *_) -> None:
         self._stop_position()
+        self._sync_desktop_touch()
         self._physical_sequences.clear()
         if getattr(self, "keyboard_guard", None) is not None:
             self.keyboard_guard.update(False)
@@ -704,6 +783,9 @@ class PanelApp(upstream.ThorApp):
             return
         if owner == "trackpad" or (owner is None and self.mode != "settings"):
             self.last_event_time = time.time()
+            tap_drag = getattr(self, "tap_drag", None)
+            if tap_drag is not None and tap_drag.on_move(tid, x, y, now):
+                self.gesture.suppress_taps_for_current_group()
             self.gesture.touch_move(tid, x, y, now, motion_interval=motion_interval)
             if self.show_debug_hud:
                 self.drawing_area.queue_draw()
@@ -735,6 +817,13 @@ class PanelApp(upstream.ThorApp):
                 self.position.touch('begin', tid, now, x, y)
             return
         super()._handle_touch_down(tid, x, y, now)
+        tap_drag = getattr(self, "tap_drag", None)
+        if tap_drag is not None and self._touch_owner.get(tid) == "trackpad":
+            tap_drag.on_down(
+                tid, x, y, now,
+                enabled=bool(self.gesture.tap_to_click and not self.gesture.stylus_mode),
+                external_button_held=(self.held_ui_button is not None),
+            )
 
     def _handle_touch_move(self, tid, x, y, now) -> None:
         owner = self._touch_owner.get(tid)
@@ -766,7 +855,16 @@ class PanelApp(upstream.ThorApp):
             if self._touch_owner.pop(tid, None) == "position" and self.position is not None:
                 self.position.touch('end', tid, now)
             return
+        owner = self._touch_owner.get(tid)
+        tap_drag = getattr(self, "tap_drag", None)
+        if tap_drag is not None and owner == "trackpad" and tap_drag.dragging:
+            self.gesture.suppress_taps_for_current_group()
         super()._handle_touch_up(tid, now)
+        if tap_drag is not None and owner == "trackpad":
+            tap_drag.on_up(
+                tid, now,
+                enabled=bool(self.gesture.tap_to_click and not self.gesture.stylus_mode),
+            )
 
     def _apply_anchors(self) -> None:
         for edge in (GtkLayerShell.Edge.LEFT, GtkLayerShell.Edge.RIGHT, GtkLayerShell.Edge.BOTTOM):
@@ -783,6 +881,7 @@ class PanelApp(upstream.ThorApp):
             self.collapsed = collapsed
         self._apply_anchors()
         self._sync_keyboard_guard()
+        self._sync_desktop_touch()
         if self._position_visible() and self.position is not None:
             self.position.start()
         self.drawing_area.queue_draw()
@@ -868,6 +967,8 @@ class PanelApp(upstream.ThorApp):
             if driver:
                 driver.refresh()
         elif action in ('driver_left', 'driver_right'):
+            if getattr(self, 'session_mode', 'game') != 'game':
+                return
             if driver and not draft.dirty and not (updates and updates.busy) and not (uninstall and uninstall.busy):
                 if driver.confirming:
                     if action == 'driver_left':
@@ -1127,7 +1228,8 @@ class PanelApp(upstream.ThorApp):
                                    monitor_millihz=getattr(self.position, 'monitor_millihz', 0),
                                    uninstall=getattr(self, 'uninstall', None),
                                    driver=getattr(self, 'driver', None),
-                                   pinyin=getattr(self, 'pinyin', None))
+                                   pinyin=getattr(self, 'pinyin', None),
+                                   session_mode=getattr(self, 'session_mode', 'game'))
             cr.restore()
             return True
         if self.mode == "position":
@@ -1157,12 +1259,14 @@ class PanelApp(upstream.ThorApp):
         layer = getattr(self, '_position_background', None)
         if layer is None:
             self._position_background = layer = StaticLayer()
-        layer.paint(cr, (active_language(), position.touch_mode, position.armed, position.message,
+        session_mode = getattr(self, 'session_mode', 'game')
+        layer.paint(cr, (active_language(), session_mode, position.touch_mode, position.armed, position.message,
                          bool(getattr(self, '_touch_menu_open', False))),
                     SCREEN_WIDTH, SCREEN_HEIGHT, self._draw_position_background)
 
     def _draw_position_background(self, cr) -> None:
         position = self.position
+        desktop_mode = getattr(self, 'session_mode', 'game') != "game"
         # Cache an opaque body so antialiased text is composited exactly once.
         # The header/status remain transparent and keep their independent draws.
         cr.set_source_rgb(*steam_style.BG)
@@ -1171,17 +1275,18 @@ class PanelApp(upstream.ThorApp):
         cr.fill()
         steam_style.rounded(cr, 16, 140, 1208, 924, 4, steam_style.SURFACE)
         steam_style.draw_touch_diagram(cr, 620, 602, position.touch_mode)
-        cr.set_source_rgb(*(steam_style.GOOD if position.armed else steam_style.MUTED))
+        cr.set_source_rgb(*(steam_style.GOOD if not desktop_mode and position.armed else steam_style.MUTED))
         cr.new_path()
         cr.arc(40, 170, 4.5, 0, 6.283185307179586)
         cr.fill()
-        message = (msg('touch.select') if getattr(self, '_touch_menu_open', False)
+        message = (msg('touch.game_only') if desktop_mode else
+                   msg('touch.select') if getattr(self, '_touch_menu_open', False)
                    else position.message)
         cr.set_source_rgb(*steam_style.MUTED)
         steam_style.label(cr, message, 54, 160, 19, max_width=1140)
 
     def _touch_selector_down(self, tid, x, y):
-        if self.mode != 'position':
+        if self.mode != 'position' or getattr(self, 'session_mode', 'game') != 'game':
             return False
         if getattr(self, '_touch_menu_open', False):
             self._touch_menu_open = False
@@ -1212,6 +1317,8 @@ class PanelApp(upstream.ThorApp):
     def cleanup(self) -> None:
         if self._cleaned:
             return
+        if getattr(self, 'desktop_touch', None):
+            self.desktop_touch.close()
         if getattr(self, 'updates', None):
             self.updates.close()
         if getattr(self, 'uninstall', None):

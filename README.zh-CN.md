@@ -30,7 +30,7 @@
 
 面向 ArmadaOS 双屏掌机的独立 Linux 应用。在下屏输入、移动指针和触摸上屏，无需镜像或持续传输上屏画面。
 
-> **当前实测：AYN Thor · ArmadaOS · Steam Game Mode。** Desktop Mode 默认关闭，其他机型尚未实测。[系统版本与验证边界](docs/zh-CN/compatibility.md)
+> **当前实测：AYN Thor · ArmadaOS · Steam Game Mode 与 Desktop Mode（英文键盘与触控板）。** Desktop Mode 默认开启，可在“设置 → 通用”中关闭；中文拼音与上屏触屏模式仍仅支持 Game Mode。其他机型尚未实测。[系统版本与验证边界](docs/zh-CN/compatibility.md)
 
 界面支持中英切换，缺少语言配置时默认英文；与键盘输入语言独立。下方演示配有中英双语字幕，录制的应用画面使用中文。[语言设置与验证边界](docs/zh-CN/i18n.md)。通用设置另提供保留个人配置的[卸载入口](docs/zh-CN/installation.md#卸载)，需要二次确认。
 

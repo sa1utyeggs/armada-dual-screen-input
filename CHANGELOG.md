@@ -2,6 +2,14 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 # Changelog
 
+## 0.1.12 · 2026-12-21
+
+- Enable **Desktop Mode** support by default on KDE Plasma Wayland (`DSI-1`), with a live **Settings → General → Desktop Mode** toggle read by the supervisor. English keyboard, touchpad, scrolling and dragging work in Desktop Mode; Chinese IME, upper-screen Touchscreen modes and experimental touch driver switching remain Game Mode only with explicit notices.
+- Add an upper-screen fenced `EV_ABS` virtual pointer (`desktop_pointer.py`) for Desktop Mode that preserves relative touchpad acceleration/glide while clamping coordinates strictly inside the upper display (`DSI-2`), preventing pointer escape or window dragging onto the lower panel.
+- Add exclusive `EVIOCGRAB` lower-touchscreen reading (`desktop_touch.py`) while the Desktop Mode panel is expanded so KWin's `TouchHideCursorSpy` does not hide the upper-screen cursor during holds or drags; collapsing, unmapping or exiting immediately releases the grab.
+- Add safe single-finger **Tap-and-Drag** (`tap_drag.py`) on the touchpad: tap once and hold-move on the second touch to drag windows or selections with one hand, while preserving normal double-clicks, multi-finger gestures and guaranteed button release on cancel/collapse/exit.
+- Validate on Mac with 747 Python checks (618 passed, 129 Linux GTK/Cairo checks skipped) and 15 Node checks, and on AYN Thor (ArmadaOS Linux aarch64) with 747 Python checks (743 passed, 4 display-dependent checks skipped) plus hands-on Desktop Mode verification of upper-screen clamping, persistent cursor visibility, clicking, tap-and-drag and collapse/expand.
+
 ## 0.1.11 · 2026-12-16
 
 - Add **Settings → Keyboard → Suppress Steam keyboard** (enabled by default). Disabling and saving it stops suppressing Steam's native on-screen keyboard, allowing games that rely on Steam's keyboard lifecycle (such as *Goose Goose Duck*) to keep input fields focused.

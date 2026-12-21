@@ -6,8 +6,8 @@
 | --- | --- |
 | 实机 | AYN Thor，16GB / 512GB，Armada 安装在内部存储 |
 | 已测试系统 | Armada `20261010.c3d178c`、Fedora 44 基础、Linux 7.2.6、aarch64 |
-| 显示模式 | Steam Game Mode；使用官方 `armada-plasma-bottom` 会话 |
-| Desktop Mode | 默认关闭；桌面图标可启动后台等待 Game Mode |
+| 显示模式 | Steam Game Mode（`armada-plasma-bottom`）与 Desktop Mode（KDE Plasma Wayland `DSI-1`） |
+| Desktop Mode | 默认开启（可在“设置 → 通用”开关）；Thor 实测英文键盘与触控板正常；中文拼音与触屏模式仍仅支持 Game Mode |
 | 其他双屏设备 | 项目目标，但尚未实测，不承诺直接可用 |
 | 实验触摸驱动 | 不属于应用安装内容；只在维护者当前 Thor 上测试 |
 

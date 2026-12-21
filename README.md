@@ -30,7 +30,7 @@
 
 A standalone Linux application for dual-screen ArmadaOS handhelds. Type, move the pointer and control touch input on the upper screen from the lower screen, without mirroring or continuously streaming the upper display.
 
-> **Currently tested: AYN Thor · ArmadaOS · Steam Game Mode.** Desktop Mode is disabled by default; other devices have not been tested. [System versions and validation scope](docs/compatibility.md)
+> **Currently tested: AYN Thor · ArmadaOS · Steam Game Mode & Desktop Mode (English keyboard and touchpad).** Desktop Mode is enabled by default and can be toggled in General settings; Chinese IME and upper-screen touch modes remain Game Mode only. Other devices have not been tested. [System versions and validation scope](docs/compatibility.md)
 
 The interface supports English / Simplified Chinese selection, defaulting to English when no preference exists; input language is independent. The demo below has bilingual captions; recorded app screens use Chinese. [Language settings and validation scope](docs/i18n.md). General settings also provide a [confirmed uninstall action](docs/installation.md#卸载) that keeps personal configuration.
 

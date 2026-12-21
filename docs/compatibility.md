@@ -8,8 +8,8 @@ English · [简体中文](zh-CN/compatibility.md)
 | --- | --- |
 | Tested hardware | AYN Thor, 16GB / 512GB, Armada installed on internal storage |
 | Tested system | Armada `20261010.c3d178c`, Fedora 44 base, Linux 7.2.6, aarch64 |
-| Display mode | Steam Game Mode, using the official `armada-plasma-bottom` session |
-| Desktop Mode | Disabled by default; the desktop shortcut can start the background supervisor while it waits for Game Mode |
+| Display mode | Steam Game Mode (`armada-plasma-bottom`) and Desktop Mode (KDE Plasma Wayland on `DSI-1`) |
+| Desktop Mode | Enabled by default (toggleable in Settings → General); English keyboard and touchpad verified on Thor; Chinese IME and Touchscreen modes require Game Mode |
 | Other dual-screen devices | A project goal, but untested; out-of-the-box compatibility is not promised |
 | Experimental touch driver | Separate from app installation; tested only on the maintainer's current Thor |
 

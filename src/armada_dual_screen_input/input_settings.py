@@ -59,7 +59,7 @@ NUMBERS = {
     )
 }
 BOOLEANS = {"tap_to_click": True, "glide": True, "keyboard_repeat_enabled": True,
-            "touch_display_mode": False, "suppress_steam_keyboard": True}
+            "touch_display_mode": False, "suppress_steam_keyboard": True, "desktop_mode": True}
 CHOICES = {"keyboard_language": LANGUAGES, "marker_frame_rate": FRAME_RATES,
            "position_marker_style": POSITION_STYLES,
            "ui_language": {**UI_LANGUAGES, "auto": msg("settings.follow_system")}}
@@ -71,13 +71,13 @@ SECTIONS = {
     "position": ("position_sensitivity", "position_marker_style", "marker_frame_rate"),
     "keyboard": ("keyboard_language", "keyboard_repeat_enabled", "suppress_steam_keyboard",
                  "keyboard_repeat_delay_ms", "keyboard_repeat_interval_ms", "keyboard_caps_window_ms"),
-    "general": ("ui_language", "touch_display_mode"),
+    "general": ("ui_language", "desktop_mode", "touch_display_mode"),
 }
 SETTINGS_PAGES = (*SECTIONS, 'driver')
-GENERAL_UPDATE_BUTTON_TOP = 586
-GENERAL_UNINSTALL_BUTTON_TOP = 786
-GENERAL_ACTION_HEIGHT = 52
-GENERAL_TOUCH_DISPLAY_TOP = 888
+GENERAL_UPDATE_BUTTON_TOP = 626
+GENERAL_UNINSTALL_BUTTON_TOP = 804
+GENERAL_ACTION_HEIGHT = 48
+GENERAL_TOUCH_DISPLAY_TOP = 886
 KEYBOARD_PINYIN_TOP = 830
 KEYBOARD_PINYIN_BUTTON_TOP = 844
 KEYBOARD_PINYIN_BUTTON_HEIGHT = 56
