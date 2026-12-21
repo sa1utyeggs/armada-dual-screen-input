@@ -66,6 +66,7 @@ class DrawingTests(unittest.TestCase):
         with patch.object(panel.GLib, 'idle_add', side_effect=lambda callback: callback()):
             self.app._handle_touch_down(1, key.x+key.w/2, key.y+key.h/2, 1.)
             self.app._handle_touch_up(1, 1.01)
+            self.scheduler.advance(20)
         self.app.drawing_area.queue_draw.assert_not_called()
         self.app.drawing_area.queue_draw_area.assert_called()
         self.assertFalse(self.bridge.held_keys)

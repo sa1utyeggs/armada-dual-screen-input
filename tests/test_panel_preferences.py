@@ -246,7 +246,7 @@ class PanelPreferencesTests(unittest.TestCase):
 
     def test_repeat_can_be_disabled_without_losing_the_initial_key_tap(self):
         self.app.input_cfg["keyboard_repeat_enabled"] = False
-        key = self.app.kb_layout.rows[1][1]
+        key = self.app.kb_layout.rows[0][-1]  # Backspace (repeatable function key)
         self.app._keyboard_down(1, key.x + 1, key.y + 1)
         self.scheduler.advance(1000)
         self.assertEqual(self.bridge.events, [(0, key.code, True), (20, key.code, False)])

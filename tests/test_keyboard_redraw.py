@@ -152,7 +152,8 @@ class DamagePixels(unittest.TestCase):
         with patch.object(panel.GLib,'idle_add',side_effect=lambda cb:cb()):
             app._queue_keyboard_draw()
         app.drawing_area.queue_draw.assert_not_called()
-        self.assertEqual(app.drawing_area.queue_draw_area.call_count,1)
+        # One damage rect for keycap 30 ('a') and one for its floating popup.
+        self.assertEqual(app.drawing_area.queue_draw_area.call_count,2)
         app._queue_language_draw()
         x,y,w,h=app.drawing_area.queue_draw_area.call_args.args
         self.assertLess(y,app.kb_layout.y)
@@ -191,10 +192,13 @@ class DamagePixels(unittest.TestCase):
                 damage=KeyboardRedraw()
                 surface=cairo.ImageSurface(cairo.FORMAT_ARGB32,1240,1080)
                 def paint(target,regions=None):
-                    cr=cairo.Context(target); cr.scale(scale,scale)
+                    cr=cairo.Context(target)
                     if regions is not None:
-                        for x,y,w,h in regions: cr.rectangle(x,y,w,h)
+                        dw, dh = int(round(1240*scale)), int(round(1080*scale))
+                        for rect in regions:
+                            cr.rectangle(*widget_rect(rect, dw, dh))
                         cr.clip()
+                    cr.scale(scale,scale)
                     cr.set_source_rgb(*steam_style.BG); cr.paint()
                     cr.translate(offset,offset); steam_keys.draw_keyboard(app,cr)
                 paint(surface); damage.remember(layout,None)
@@ -202,8 +206,10 @@ class DamagePixels(unittest.TestCase):
                     app.key_feedback=SimpleNamespace(visible=code) if isinstance(code,frozenset) else None
                     app.active_key_press=code if isinstance(code,int) else None
                     if code==42: layout.shift_active=True
-                    regions=damage.regions(layout,code)
-                    paint(surface,regions); damage.remember(layout,code)
+                    popup_key=steam_keys.active_popup_key(layout,app.active_key_press)
+                    popup=popup_key.code if popup_key is not None else None
+                    regions=damage.regions(layout,code,popup=popup)
+                    paint(surface,regions); damage.remember(layout,code,popup=popup)
                     reference=cairo.ImageSurface(cairo.FORMAT_ARGB32,1240,1080)
                     paint(reference)
                     self.assertEqual(bytes(surface.get_data()),bytes(reference.get_data()))

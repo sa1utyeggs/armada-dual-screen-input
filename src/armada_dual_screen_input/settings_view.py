@@ -20,6 +20,7 @@ TOGGLES = {
     "tap_to_click": (msg('settings.tap'), msg('settings.tap_note')),
     "glide": (msg('settings.glide'), msg('settings.glide_note')),
     "keyboard_repeat_enabled": (msg('settings.repeat'), msg('settings.repeat_note')),
+    "keyboard_key_popup": (msg('settings.key_popup'), msg('settings.key_popup_note')),
     "suppress_steam_keyboard": (msg('settings.suppress_steam_keyboard'), msg('settings.suppress_steam_keyboard_note')),
     "touch_display_mode": (msg('settings.touch_display'), msg('settings.touch_display_note')),
     "desktop_mode": (msg('settings.desktop_mode'), msg('settings.desktop_mode_note')),
@@ -44,11 +45,13 @@ def _draw_toggle(cr, x, y, w, h, value):
     cr.fill()
 
 
-def _draw_slider(cr, top, value, spec):
-    s.button(cr, 552, top + 20, 60, 48, "−")
-    s.button(cr, 1000, top + 20, 60, 48, "+")
+def _draw_slider(cr, top, value, spec, rh=88):
+    btn_h = 44 if rh < 80 else 48
+    btn_y = top + (rh - btn_h) / 2
+    s.button(cr, 552, btn_y, 60, btn_h, "−")
+    s.button(cr, 1000, btn_y, 60, btn_h, "+")
     ratio = max(0., min(1., (value - spec.low) / (spec.high - spec.low)))
-    tx, ty, tw = 644, top + 44, 324
+    tx, ty, tw = 644, top + rh / 2, 324
     s.rounded(cr, tx, ty - 3, tw, 6, 3, _TRACK_OFF)
     if ratio > 0:
         s.rounded(cr, tx, ty - 3, max(6.0, tw * ratio), 6, 3, s.ACCENT)
@@ -81,28 +84,29 @@ def draw(cr, draft, updates=None, *, monitor_millihz=0, uninstall=None, driver=N
                     desktop_blocked=(session_mode != 'game'))
         return
     for key, top in draft.rows():
-        rh = row_height(key)
-        s.line(cr, 28, top + rh + 4, 1212, top + rh + 4, s.SUBTLE)
+        rh = 74 if draft.section == 'keyboard' else row_height(key)
+        s.line(cr, 28, top + rh + 2, 1212, top + rh + 2, s.SUBTLE)
         if key == 'position_marker_style':
             draw_marker_style_tiles(cr, draft, top)
             continue
         if key in CHOICES:
             title, _ = CHOICE_LABELS[key]
             cr.set_source_rgb(*s.FG)
-            s.label(cr, title, 36, top + 31, 25, bold=True, max_width=700)
-            s.button(cr, 790, top + 14, 402, 58,
+            s.label(cr, title, 36, top + (rh - 26) / 2, 24 if rh < 80 else 25, bold=True, max_width=700)
+            btn_h = 52 if rh < 80 else 58
+            s.button(cr, 790, top + (rh - btn_h) / 2, 402, btn_h,
                      choice_caption(key, draft.values[key], monitor_millihz),
                      False, chevron=True)
             continue
         spec = NUMBERS.get(key)
         title = spec.label if spec else TOGGLES[key][0]
         cr.set_source_rgb(*s.FG)
-        s.label(cr, title, 36, top + 31, 25, bold=True, max_width=490)
+        s.label(cr, title, 36, top + (rh - 26) / 2, 24 if rh < 80 else 25, bold=True, max_width=490)
         value = draft.values[key]
         if key in BOOLEANS:
-            _draw_toggle(cr, 900, top + 12, 292, 64, value)
+            _draw_toggle(cr, 900, top + (rh - 56) / 2, 292, 56, value)
             continue
-        _draw_slider(cr, top, value, spec)
+        _draw_slider(cr, top, value, spec, rh=rh)
     if draft.section == "keyboard":
         draw_pinyin(cr, pinyin)
     if draft.section == "general":

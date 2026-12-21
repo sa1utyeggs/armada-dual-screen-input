@@ -98,6 +98,9 @@ class PanelKeyboardTests(unittest.TestCase):
             lambda: 1000 + self.scheduler.now / 1000
         )).start()
 
+    def key(self, label):
+        return next(key for row in self.app.kb_layout.rows for key in row if key.label == label)
+
     def down(self, label, tid):
         key = next(key for row in self.app.kb_layout.rows for key in row if key.label == label)
         self.app._handle_touch_down(
@@ -109,15 +112,66 @@ class PanelKeyboardTests(unittest.TestCase):
     def up(self, tid):
         self.app._handle_touch_up(tid, self.scheduler.now / 1000)
 
-    def test_ordinary_touch_input_never_sleeps_and_releases_normally(self):
+    def move_to(self, label, tid):
+        key = next(key for row in self.app.kb_layout.rows for key in row if key.label == label)
+        self.app._handle_touch_move(
+            tid, key.x + key.w / 2, key.y + key.h / 2,
+            self.scheduler.now / 1000,
+        )
+        return key.code
+
+    def test_ordinary_touch_input_never_sleeps_and_commits_on_release(self):
         with patch("time.sleep", side_effect=AssertionError("GTK callback blocked")):
             code = self.down("a", 1)
-        self.assertEqual(self.bridge.events, [(0, code, True)])
-        self.scheduler.advance(20)
-        self.assertEqual(self.bridge.events[-1], (20, code, False))
+        # Character key previews while held and commits on release.
+        self.assertEqual(self.bridge.events, [])
+        self.assertEqual(self.app.active_key_press, code)
+        self.scheduler.advance(500)
+        # Character keys never auto-repeat while held.
+        self.assertEqual(self.bridge.events, [])
         self.up(1)
+        self.assertEqual(self.bridge.events, [(500, code, True)])
+        self.scheduler.advance(20)
+        self.assertEqual(self.bridge.events[-1], (520, code, False))
         self.assertFalse(self.bridge.held_keys)
         self.assertIsNone(self.app.held_key)
+        self.assertIsNone(self.app.active_key_press)
+
+    def test_slide_to_select_character_and_slide_out_to_cancel(self):
+        self.down("a", 1)
+        s_code = self.move_to("s", 1)
+        self.assertEqual(self.app.active_key_press, s_code)
+        self.assertEqual(self.bridge.events, [])
+        # Slide onto a non-character key cancels preview without emitting anything.
+        self.move_to("Bksp", 1)
+        self.assertIsNone(self.app.active_key_press)
+        self.up(1)
+        self.assertEqual(self.bridge.events, [])
+
+        # Slide onto non-character then back onto character commits the final character.
+        self.down("a", 2)
+        self.move_to("Bksp", 2)
+        d_code = self.move_to("d", 2)
+        self.assertEqual(self.app.active_key_press, d_code)
+        self.up(2)
+        self.assertEqual(self.bridge.events, [(0, d_code, True)])
+        self.scheduler.advance(20)
+        self.assertEqual(self.bridge.events[-1], (20, d_code, False))
+
+    def test_two_finger_rollover_commits_previous_character_without_dropping(self):
+        a_code = self.down("a", 1)
+        self.scheduler.advance(10)
+        s_code = self.down("s", 2)
+        # Pressing 's' immediately commits 'a' and switches preview to 's'.
+        self.assertEqual(self.bridge.events, [(10, a_code, True)])
+        self.assertEqual(self.app.active_key_press, s_code)
+        self.scheduler.advance(25)
+        self.up(1)  # Lifting old finger must not affect 's'.
+        self.assertEqual(self.app.active_key_press, s_code)
+        self.up(2)
+        self.assertEqual(self.bridge.events[-1], (35, s_code, True))
+        self.scheduler.advance(20)
+        self.assertFalse(self.bridge.held_keys)
 
     def test_visual_feedback_never_extends_logical_key_ownership(self):
         from armada_dual_screen_input.key_feedback import KeyFeedback
@@ -126,22 +180,22 @@ class PanelKeyboardTests(unittest.TestCase):
         self.app.key_feedback=feedback; self.addCleanup(feedback.close)
         code=self.down('a',1)
         self.scheduler.advance(3); self.up(1)
-        self.assertEqual(self.bridge.events,[(0,code,True),(3,code,False)])
+        self.scheduler.advance(20)
+        self.assertEqual(self.bridge.events,[(3,code,True),(23,code,False)])
         self.assertIsNone(self.app.held_key)
         self.assertEqual(feedback.visible,{code})
         feedback.painted([code]); self.scheduler.advance(60)
         self.assertFalse(feedback.visible)
-        self.assertEqual(self.bridge.events,[(0,code,True),(3,code,False)])
         self.down('s',2); self.app._reset_input()
         self.assertFalse(feedback.visible)
         self.assertFalse(self.bridge.held_keys)
 
     def test_fast_same_key_old_release_cannot_end_new_press(self):
-        code = self.down("a", 1)
+        code = self.down("Bksp", 1)
         old_release = self.scheduler.callbacks[1]
         self.scheduler.advance(5)
         self.up(1)
-        self.down("a", 2)
+        self.down("Bksp", 2)
         self.assertEqual(self.bridge.events, [
             (0, code, True), (5, code, False), (5, code, True),
         ])
@@ -152,15 +206,21 @@ class PanelKeyboardTests(unittest.TestCase):
         self.assertEqual(self.bridge.events[-1], (25, code, False))
         self.up(2)
 
-    def test_latched_shift_is_released_after_pending_character(self):
+    def test_latched_shift_is_released_after_pending_character_and_preserved_on_cancel(self):
         self.down("Shift", 1)
         self.up(1)
         self.assertTrue(self.app.mods.latched("shift"))
-        code = self.down("a", 2)
-        self.scheduler.advance(5)
+        # Sliding off to cancel must keep latched Shift active.
+        self.down("a", 2)
+        self.move_to("Bksp", 2)
         self.up(2)
+        self.assertTrue(self.app.mods.latched("shift"))
+        # Normal release commits character then releases latched Shift.
+        code = self.down("a", 3)
+        self.scheduler.advance(5)
+        self.up(3)
         self.assertEqual(self.bridge.events, [
-            (0, CODES["shift"], True), (0, code, True),
+            (0, CODES["shift"], True), (5, code, True),
             (5, code, False), (5, CODES["shift"], False),
         ])
         self.assertFalse(self.app.mods.active("shift"))
@@ -172,22 +232,23 @@ class PanelKeyboardTests(unittest.TestCase):
         self.scheduler.advance(5)
         self.up(2)
         self.assertTrue(self.app.mods.active("shift"))
-        self.scheduler.advance(5)
+        self.scheduler.advance(25)
         s = self.down("s", 3)
         self.assertEqual(self.app.last_key_label, "S")
         self.scheduler.advance(5)
         self.up(3)
         self.assertTrue(self.app.mods.active("shift"))
+        self.scheduler.advance(25)
         self.up(1)
         self.assertEqual(self.bridge.events, [
-            (0, CODES["shift"], True), (0, a, True), (5, a, False),
-            (10, s, True), (15, s, False), (15, CODES["shift"], False),
+            (0, CODES["shift"], True), (5, a, True), (25, a, False),
+            (35, s, True), (55, s, False), (60, CODES["shift"], False),
         ])
         self.assertFalse(self.bridge.held_keys)
 
-    def test_modifier_release_flushes_pulse_without_stopping_character_repeat(self):
+    def test_modifier_release_flushes_pulse_without_stopping_function_key_repeat(self):
         self.down("Shift", 1)
-        code = self.down("a", 2)
+        code = self.down("Bksp", 2)
         self.scheduler.advance(5)
         self.up(1)
         self.assertEqual(self.bridge.events[-2:], [
@@ -201,9 +262,9 @@ class PanelKeyboardTests(unittest.TestCase):
         self.up(2)
         self.assertFalse(self.bridge.held_keys)
 
-    def test_reset_releases_character_then_modifier_and_cancels_future_input(self):
+    def test_reset_releases_function_key_then_modifier_and_cancels_future_input(self):
         self.down("Shift", 1)
-        code = self.down("a", 2)
+        code = self.down("Bksp", 2)
         callbacks = list(self.scheduler.callbacks.values())
         self.scheduler.advance(5)
         self.app._reset_input()
@@ -233,6 +294,55 @@ class PanelKeyboardTests(unittest.TestCase):
         self.scheduler.advance(60)
         self.assertEqual(self.bridge.events[-2:], [(430, code, False), (470, code, True)])
         self.up(1)
+
+    def test_popup_lingers_60ms_after_character_commit_and_freezes_shift(self):
+        self.down("Shift", 1)
+        self.up(1)
+        self.assertTrue(self.app.mods.active("shift"))
+        code_a = self.down("a", 2)
+        self.assertEqual(self.app._active_popup_state(), (code_a, True))
+        self.up(2)
+        # One-shot Shift is released on commit, but lingering popup keeps uppercase 'A' for 60ms.
+        self.assertFalse(self.app.mods.active("shift"))
+        self.assertEqual(self.app._active_popup_state(), (code_a, True))
+        self.scheduler.advance(59)
+        self.assertEqual(self.app._active_popup_state(), (code_a, True))
+        self.scheduler.advance(1)
+        self.assertEqual(self.app._active_popup_state(), (None, False))
+
+    def test_linger_popup_clears_immediately_on_next_key_or_slide_cancel(self):
+        code_a = self.down("a", 1)
+        self.up(1)
+        self.assertEqual(self.app._active_popup_code(), code_a)
+        # Pressing Space within 60ms immediately clears the lingering 'a' popup.
+        self.scheduler.advance(20)
+        self.down("Space", 2)
+        self.assertIsNone(self.app._active_popup_code())
+        self.up(2)
+        self.scheduler.advance(60)
+        # Slide-out cancel must NOT linger the popup.
+        key_a = self.key("a")
+        key_space = self.key("Space")
+        self.app._handle_touch_down(3, key_a.x + key_a.w / 2, key_a.y + key_a.h / 2, 1.0)
+        self.app._handle_touch_move(3, key_space.x + key_space.w / 2, key_space.y + key_space.h / 2, 1.02)
+        self.app._handle_touch_up(3, 1.04)
+        self.assertIsNone(self.app._active_popup_code())
+
+    def test_tapping_and_sliding_across_character_gap_has_no_dead_zone(self):
+        key_a = self.key("a")
+        key_s = self.key("s")
+        # Midpoint of the 8px gap between 'a' and 's' (slightly left of center -> 'a').
+        gap_x_a = key_a.x + key_a.w + 2.0
+        gap_x_s = key_s.x - 2.0
+        mid_y = key_a.y + key_a.h / 2
+        self.app._handle_touch_down(1, gap_x_a, mid_y, 1.0)
+        self.assertEqual(self.app.active_key_press, key_a.code)
+        # Sliding across the gap into 's' side switches smoothly without cancelling.
+        self.app._handle_touch_move(1, gap_x_s, mid_y, 1.02)
+        self.assertEqual(self.app.active_key_press, key_s.code)
+        self.app._handle_touch_up(1, 1.04)
+        self.scheduler.advance(20)
+        self.assertEqual(self.bridge.events, [(0, key_s.code, True), (20, key_s.code, False)])
 
 
 if __name__ == "__main__":

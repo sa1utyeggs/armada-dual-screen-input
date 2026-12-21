@@ -59,7 +59,8 @@ NUMBERS = {
     )
 }
 BOOLEANS = {"tap_to_click": True, "glide": True, "keyboard_repeat_enabled": True,
-            "touch_display_mode": False, "suppress_steam_keyboard": True, "desktop_mode": True}
+            "touch_display_mode": False, "suppress_steam_keyboard": True, "desktop_mode": True,
+            "keyboard_key_popup": True}
 CHOICES = {"keyboard_language": LANGUAGES, "marker_frame_rate": FRAME_RATES,
            "position_marker_style": POSITION_STYLES,
            "ui_language": {**UI_LANGUAGES, "auto": msg("settings.follow_system")}}
@@ -69,8 +70,9 @@ DEFAULTS = {**{key: spec.default for key, spec in NUMBERS.items()}, **BOOLEANS,
 SECTIONS = {
     "mouse": ("sensitivity", "scroll_speed", "scroll_scale", "tap_to_click", "glide", "friction"),
     "position": ("position_sensitivity", "position_marker_style", "marker_frame_rate"),
-    "keyboard": ("keyboard_language", "keyboard_repeat_enabled", "suppress_steam_keyboard",
-                 "keyboard_repeat_delay_ms", "keyboard_repeat_interval_ms", "keyboard_caps_window_ms"),
+    "keyboard": ("keyboard_language", "keyboard_key_popup", "keyboard_repeat_enabled",
+                 "suppress_steam_keyboard", "keyboard_repeat_delay_ms",
+                 "keyboard_repeat_interval_ms", "keyboard_caps_window_ms"),
     "general": ("ui_language", "desktop_mode", "touch_display_mode"),
 }
 SETTINGS_PAGES = (*SECTIONS, 'driver')
@@ -78,9 +80,9 @@ GENERAL_UPDATE_BUTTON_TOP = 626
 GENERAL_UNINSTALL_BUTTON_TOP = 804
 GENERAL_ACTION_HEIGHT = 48
 GENERAL_TOUCH_DISPLAY_TOP = 886
-KEYBOARD_PINYIN_TOP = 830
-KEYBOARD_PINYIN_BUTTON_TOP = 844
-KEYBOARD_PINYIN_BUTTON_HEIGHT = 56
+KEYBOARD_PINYIN_TOP = 840
+KEYBOARD_PINYIN_BUTTON_TOP = 852
+KEYBOARD_PINYIN_BUTTON_HEIGHT = 52
 
 
 def settings_tabs():
@@ -198,7 +200,7 @@ class SettingsDraft(LocalizedState):
     def rows(self):
         keys = SECTIONS.get(self.section, ())
         if self.section == "keyboard":
-            return [(key, 300 + idx * 88) for idx, key in enumerate(keys)]
+            return [(key, 300 + idx * 76) for idx, key in enumerate(keys)]
         rows, top = [], 300
         for key in keys:
             rows.append((key, GENERAL_TOUCH_DISPLAY_TOP if key == 'touch_display_mode' else top))
@@ -238,7 +240,8 @@ class SettingsDraft(LocalizedState):
                 if left <= x <= left + width:
                     return key, None
         for key, top in self.rows():
-            if not top <= y <= top + row_height(key):
+            rh = 74 if self.section == "keyboard" else row_height(key)
+            if not top <= y <= top + rh:
                 continue
             if key == 'position_marker_style':
                 for style, left, tile_top, width, height in marker_style_tiles():
@@ -249,7 +252,7 @@ class SettingsDraft(LocalizedState):
                 return ("choice", key) if 790 <= x <= 1192 else (None, None)
             if key in BOOLEANS:
                 return ("toggle", key) if 900 <= x <= 1192 else (None, None)
-            if top + 20 <= y <= top + 80:
+            if top + 12 <= y <= top + rh - 6:
                 if 552 <= x <= 612:
                     return "minus", key
                 if 628 <= x <= 984:

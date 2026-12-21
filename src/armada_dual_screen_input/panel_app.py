@@ -54,7 +54,15 @@ from .touch_display import TouchDisplay, input_region
 from . import steam_style
 from . import steam_keys
 from .keyboard_pulses import KeyboardPulses
-from .keyboard_redraw import KeyboardRedraw, widget_rect
+from .keyboard_redraw import (
+    KeyboardRedraw,
+    REPEATABLE_FUNCTION_KEYS,
+    hit_test_key,
+    is_popup_key,
+    widget_rect,
+)
+
+POPUP_LINGER_MS = 60
 from .paint_damage import clip_regions, intersects
 from .static_layer import StaticLayer
 from .key_feedback import KeyFeedback
@@ -104,6 +112,9 @@ class PanelApp(upstream.ThorApp):
         self.pinyin = None
         self.desktop_touch = None
         self.tap_drag = None
+        self._pending_char_tid = None
+        self._pending_char_key = None
+        self._clear_linger_popup(redraw=False)
         self._evdev_last_move = {}
         self._updates_timer = None
         self.languages = None
@@ -431,7 +442,8 @@ class PanelApp(upstream.ThorApp):
     def _queue_stats_draw(self):
         recent = time.monotonic()-getattr(self, '_last_keyboard_activity', -float('inf')) < .25
         typing = (self.mode == 'split' and not self.collapsed and not self.ui_hidden
-                  and (recent or getattr(self, 'held_key', None) is not None))
+                  and (recent or getattr(self, 'held_key', None) is not None
+                       or getattr(self, '_pending_char_tid', None) is not None))
         # The touch page has no orbital transform. Its illustration/header
         # stay valid when only the one-second status ribbon changes.
         touch_page = self.mode == 'position' and not self.collapsed
@@ -504,11 +516,44 @@ class PanelApp(upstream.ThorApp):
                     key.special = "language"
                     key.is_modifier = key.is_letter = False
 
+    def _commit_pending_char(self) -> None:
+        key = getattr(self, "_pending_char_key", None)
+        self._pending_char_tid = None
+        self._pending_char_key = None
+        self._clear_linger_popup(redraw=False)
+        if key is None:
+            return
+        self.mods.key_typed()
+        self.last_key_label = key.shift_label if self.mods.active("shift") else key.label
+        self.bridge.tap_key(key.code)
+        self._send_keys(self.mods.key_released())
+
     def _keyboard_down(self, tid, x, y):
-        key = self.kb_layout.hit_test(x, y)
-        if key is not None and key.special == "language":
+        self._clear_linger_popup(redraw=True)
+        key = hit_test_key(self.kb_layout, x, y)
+        if key is None:
+            return
+        if key.special == "language":
+            if getattr(self, "_pending_char_tid", None) is not None:
+                self._commit_pending_char()
             self._change_keyboard_language()
             return
+        if is_popup_key(key):
+            # Rollover: commit any previously held character before previewing the new one.
+            if getattr(self, "_pending_char_tid", None) is not None:
+                self._commit_pending_char()
+            if self.held_key is not None:
+                self._end_key_press()
+            self._pending_char_tid = tid
+            self._pending_char_key = key
+            self.active_key_press = key.code
+            self.active_key_tid = tid
+            self.last_key_label = key.shift_label if self.mods.active("shift") else key.label
+            self._queue_keyboard_draw()
+            return
+        if key.special not in ("shift", "ctrl", "alt", "super"):
+            if getattr(self, "_pending_char_tid", None) is not None:
+                self._commit_pending_char()
         super()._keyboard_down(tid, x, y)
 
     def _queue_keyboard_draw(self):
@@ -523,6 +568,67 @@ class PanelApp(upstream.ThorApp):
         feedback = getattr(self, 'key_feedback', None)
         return feedback.visible if feedback is not None else self.active_key_press
 
+    def _schedule_popup_timeout(self, delay_ms: int, callback):
+        pulses = getattr(self, "key_pulses", None)
+        schedule = getattr(pulses, "_schedule", None) or GLib.timeout_add
+        return schedule(delay_ms, callback)
+
+    def _cancel_popup_timeout(self, source_id) -> None:
+        pulses = getattr(self, "key_pulses", None)
+        cancel = getattr(pulses, "_cancel", None) or GLib.source_remove
+        cancel(source_id)
+
+    def _clear_linger_popup(self, *, redraw: bool = False) -> None:
+        source = getattr(self, "_linger_popup_source", None)
+        if source is not None:
+            self._linger_popup_source = None
+            self._cancel_popup_timeout(source)
+        had_linger = getattr(self, "_linger_popup_code", None) is not None
+        self._linger_popup_code = None
+        self._linger_popup_shift = False
+        if redraw and had_linger and not getattr(self, "_cleaned", False):
+            self._invalidate_keyboard()
+
+    def _start_linger_popup(self, code: int, shift_on: bool) -> None:
+        self._clear_linger_popup(redraw=False)
+        if (getattr(self, "_cleaned", False)
+                or not getattr(self, "input_cfg", {}).get("keyboard_key_popup", True)):
+            return
+        self._linger_popup_code = code
+        self._linger_popup_shift = bool(shift_on)
+
+        def finish():
+            self._linger_popup_source = None
+            if getattr(self, "_linger_popup_code", None) is None:
+                return False
+            self._linger_popup_code = None
+            self._linger_popup_shift = False
+            if not getattr(self, "_cleaned", False):
+                self._invalidate_keyboard()
+            return False
+
+        self._linger_popup_source = self._schedule_popup_timeout(POPUP_LINGER_MS, finish)
+
+    def _active_popup_state(self) -> tuple[int | None, bool]:
+        active = getattr(self, "active_key_press", None)
+        if active is not None:
+            return (active, bool(self.kb_layout.shift_active or self.kb_layout.caps_lock))
+        linger = getattr(self, "_linger_popup_code", None)
+        if linger is not None:
+            return (linger, bool(getattr(self, "_linger_popup_shift", False)))
+        return (None, False)
+
+    def _active_popup_code(self):
+        enabled = bool(getattr(self, "input_cfg", {}).get("keyboard_key_popup", True))
+        langs = getattr(self, "languages", None)
+        cand_visible = langs is not None and keyboard_language_view.visible(langs)
+        code, _ = self._active_popup_state()
+        key = steam_keys.active_popup_key(
+            self.kb_layout, code,
+            enabled=enabled, candidate_visible=cand_visible,
+        )
+        return key.code if key is not None else None
+
     def _invalidate_keyboard(self):
         if getattr(self, '_keyboard_damage_source', None):
             return
@@ -535,7 +641,8 @@ class PanelApp(upstream.ThorApp):
                     or self.collapsed):
                 self.drawing_area.queue_draw()
                 return False
-            regions = damage.regions(self.kb_layout, self._visible_key_codes())
+            regions = damage.regions(self.kb_layout, self._visible_key_codes(),
+                                     popup=self._active_popup_code())
             if regions is None:
                 self.drawing_area.queue_draw()
                 return False
@@ -585,6 +692,7 @@ class PanelApp(upstream.ThorApp):
                 or self._touch_owner.get(contacts[0].tid) != "trackpad"
                 or self.gesture.is_dragging or self.held_ui_button is not None
                 or self.held_key is not None
+                or getattr(self, '_pending_char_tid', None) is not None
                 or getattr(self.bridge, "held_buttons", ())
                 or getattr(self.bridge, "held_keys", ())):
             return False
@@ -596,6 +704,8 @@ class PanelApp(upstream.ThorApp):
 
     def _start_key_repeat(self, key) -> None:
         if not getattr(self, "input_cfg", {}).get("keyboard_repeat_enabled", True):
+            return
+        if key.code not in REPEATABLE_FUNCTION_KEYS:
             return
         self.key_pulses.begin_repeat(
             key.code, self.keyboard_cfg["keyboard_repeat_delay_ms"],
@@ -634,6 +744,9 @@ class PanelApp(upstream.ThorApp):
         self.gesture.reset_all()
         if getattr(self, "tap_drag", None) is not None:
             self.tap_drag.cancel()
+        self._pending_char_tid = None
+        self._pending_char_key = None
+        self._clear_linger_popup(redraw=False)
         self._end_key_press()
         self._send_keys(self.mods.release_all())
         self._release_ui_button()
@@ -793,6 +906,7 @@ class PanelApp(upstream.ThorApp):
             self._handle_touch_move(tid, x, y, now)
 
     def _handle_touch_down(self, tid, x, y, now) -> None:
+        self._clear_linger_popup(redraw=True)
         if self._touch_selector_down(tid, x, y):
             return
         if (getattr(self, "languages", None) is not None and not self.ui_hidden
@@ -829,6 +943,20 @@ class PanelApp(upstream.ThorApp):
         owner = self._touch_owner.get(tid)
         if owner in ("languagebar", "touch_selector"):
             return
+        if tid == getattr(self, "_pending_char_tid", None):
+            new_key = hit_test_key(self.kb_layout, x, y)
+            if new_key is not None and is_popup_key(new_key):
+                if new_key is not self._pending_char_key:
+                    self._pending_char_key = new_key
+                    self.active_key_press = new_key.code
+                    self.active_key_tid = tid
+                    self.last_key_label = new_key.shift_label if self.mods.active("shift") else new_key.label
+                    self._queue_keyboard_draw()
+            elif self._pending_char_key is not None:
+                self._pending_char_key = None
+                self.active_key_press = None
+                self._queue_keyboard_draw()
+            return
         if owner == "preferences" or self.mode == "preferences":
             draft = getattr(self, "preferences", None)
             if owner == "preferences" and draft and draft.drag and draft.drag[0] == tid:
@@ -854,6 +982,20 @@ class PanelApp(upstream.ThorApp):
         if self.mode == "position" or self._touch_owner.get(tid) == "position":
             if self._touch_owner.pop(tid, None) == "position" and self.position is not None:
                 self.position.touch('end', tid, now)
+            return
+        if tid == getattr(self, "_pending_char_tid", None):
+            self._touch_owner.pop(tid, None)
+            committed_key = getattr(self, "_pending_char_key", None)
+            committed_shift = bool(self.mods.active("shift") or self.kb_layout.caps_lock)
+            self._commit_pending_char()
+            if self.active_key_tid == tid:
+                self.active_key_press = None
+                self.active_key_tid = None
+            if committed_key is not None:
+                self._start_linger_popup(committed_key.code, committed_shift)
+            else:
+                self._clear_linger_popup(redraw=False)
+            self._queue_keyboard_draw()
             return
         owner = self._touch_owner.get(tid)
         tap_drag = getattr(self, "tap_drag", None)
@@ -1120,9 +1262,9 @@ class PanelApp(upstream.ThorApp):
                 self._draw_trackpad_surface(cr, upstream.HEADER_HEIGHT,
                                             bottom-upstream.HEADER_HEIGHT)
         if self.mode in ('keyboard', 'split'):
-            # The temporary candidate bar can extend above the key area.
-            if intersects(regions, (0, self._language_top(), SCREEN_WIDTH,
-                                    SCREEN_HEIGHT-self._language_top())):
+            # The temporary candidate bar and top-row key popup can extend above the key area.
+            kb_top = min(self._language_top(), upstream.SPLIT_Y - 165)
+            if intersects(regions, (0, kb_top, SCREEN_WIDTH, SCREEN_HEIGHT - kb_top)):
                 self._draw_keyboard(cr)
 
     def _draw_header(self, cr) -> None:
@@ -1155,7 +1297,8 @@ class PanelApp(upstream.ThorApp):
         steam_keys.draw_keyboard(self, cr)
         visible = self._visible_key_codes()
         if getattr(self, 'keyboard_redraw', None) is not None:
-            self.keyboard_redraw.painted(self.kb_layout, visible, cr)
+            self.keyboard_redraw.painted(self.kb_layout, visible, cr,
+                                         popup=self._active_popup_code())
         feedback = getattr(self, 'key_feedback', None)
         if feedback is not None:
             painted = [key.code for row in self.kb_layout.rows for key in row

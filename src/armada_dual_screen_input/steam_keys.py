@@ -127,6 +127,44 @@ def _labels(cr, key, shift_on: bool, pressed: bool, caps_lock: bool,
     style.label(cr, text, cx, cy, size, bold=pressed, max_width=key.w - 14.0, centered=True)
 
 
+from .keyboard_redraw import (
+    active_popup_key,
+    is_popup_key,
+    popup_damage_rect,
+    popup_label,
+    popup_rect,
+)
+
+
+_POPUP_FILL = style.color("#4a5364")
+_POPUP_BORDER = style.color("#7b879c")
+
+
+def draw_key_popup(cr, key, shift_on: bool, *, screen_width: float = 1240.0) -> None:
+    x, y, w, h = popup_rect(key, screen_width=screen_width)
+    cr.save()
+    # Subtle drop shadow matching SteamOS 3 flat matte surfaces.
+    r = _RADIUS
+    sx, sy = x, y + 3.0
+    cr.new_sub_path()
+    cr.arc(sx + w - r, sy + r, r, -pi / 2.0, 0.0)
+    cr.arc(sx + w - r, sy + h - r, r, 0.0, pi / 2.0)
+    cr.arc(sx + r, sy + h - r, r, pi / 2.0, pi)
+    cr.arc(sx + r, sy + r, r, pi, pi * 1.5)
+    cr.close_path()
+    cr.set_source_rgba(0.0, 0.0, 0.0, 0.36)
+    cr.fill()
+    style.rounded(cr, x, y, w, h, r, _POPUP_FILL, border=_POPUP_BORDER, border_width=1.8)
+    bar_w = min(36.0, w * 0.36)
+    style.rounded(cr, x + (w - bar_w) / 2.0, y + h - 6.5, bar_w, 3.0, 1.5, style.ACCENT)
+    _source(cr, style.KEY_PRESSED)
+    text = popup_label(key, shift_on)
+    size = 58.0 if len(text) == 1 else 32.0
+    style.label(cr, text, x + w / 2.0, y + (h - 5.0) / 2.0, size, bold=True,
+                max_width=w - 16.0, centered=True)
+    cr.restore()
+
+
 def draw_keyboard(app, cr) -> None:
     """Paint every key using its unmodified input rectangle and current flags."""
     layout = app.kb_layout
@@ -157,4 +195,20 @@ def draw_keyboard(app, cr) -> None:
                 bar_w = min(24.0, w * 0.4)
                 style.rounded(cr, x + (w - bar_w) / 2.0, y + h - 7.0, bar_w, 3.0, 1.5,
                               style.FG_INVERT if pressed else style.ACCENT)
+    popup_enabled = bool(getattr(app, "input_cfg", {}).get("keyboard_key_popup", True))
+    langs = getattr(app, "languages", None)
+    cand_visible = False
+    if langs is not None:
+        from . import keyboard_language_view
+        cand_visible = keyboard_language_view.visible(langs)
+    if hasattr(app, "_active_popup_state"):
+        popup_code, popup_shift = app._active_popup_state()
+    else:
+        popup_code, popup_shift = getattr(app, "active_key_press", None), shift_on
+    popup_key = active_popup_key(
+        layout, popup_code,
+        enabled=popup_enabled, candidate_visible=cand_visible,
+    )
+    if popup_key is not None and intersects(regions, popup_damage_rect(popup_key)):
+        draw_key_popup(cr, popup_key, popup_shift)
     cr.restore()

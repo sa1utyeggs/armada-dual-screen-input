@@ -56,7 +56,8 @@ class PanelLanguageTests(unittest.TestCase):
         code = self.down("a", 1)
         self.scheduler.advance(20)
         self.up(1)
-        self.assertEqual(self.bridge.events, [(0, code, True), (20, code, False)])
+        self.scheduler.advance(20)
+        self.assertEqual(self.bridge.events, [(20, code, True), (40, code, False)])
 
     def test_language_switch_saves_only_owned_field_and_releases_held_modifier(self):
         self.down("Shift", 1)
@@ -75,6 +76,7 @@ class PanelLanguageTests(unittest.TestCase):
         self.down("a", 1)
         self.scheduler.advance(20)
         self.up(1)
+        self.scheduler.advance(20)
         self.assertFalse(self.bridge.events)
         self.assertFalse(self.app._language_consumed)
         self.assertEqual(self.app.languages.worker.requests[-1]["kind"], "key")
